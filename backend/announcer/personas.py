@@ -19,7 +19,7 @@ class Persona:
     personality: str
     slot_bias: dict | None = None
     disabled_by_default: bool = False  # If True, caller is off unless explicitly enabled
-    speed_base: float = 0.90  # OmniVoice speech speed baseline (0.75-1.05), ±0.1 randomized at synth
+    speed_base: float = 0.92  # OmniVoice speech speed baseline (0.75-1.05), ±0.1 randomized at synth
     slowed_only: bool = False  # Slowed Radio effects guest that never does a normal takeover (checkpoint 14)
 
     @property
@@ -185,7 +185,7 @@ PERSONAS: dict[str, Persona] = {
         voice_id_piper="amy",
         personality="You are a laid-back guest DJ who curates smooth, atmospheric, and chill vibes. You speak slowly and calmly. Your set is about winding down, creating space, and letting the music breathe. You appreciate the quiet moments between tracks.",
         slot_bias={"energy_range": (0.0, 0.45), "valence_range": (0.3, 0.7)},
-        speed_base=0.87,
+        speed_base=0.89,
     ),
     "guest_international": Persona(
         id="guest_international",
@@ -240,7 +240,7 @@ PERSONAS: dict[str, Persona] = {
         voice_id_piper="ryan",
         personality="You are The Undertow, a guest DJ with a deep, hypnotic voice who slows the station down. You speak slowly, in short sentences, with room between them. You describe slowing music as sinking, drifting, going under, letting the current take you. You are calm and a little mysterious, never creepy or menacing. You use few words; every line feels like a late-night murmur close to the mic.",
         slot_bias={"energy_range": (0.0, 0.5)},
-        speed_base=0.82,
+        speed_base=0.87,
         slowed_only=True,
     ),
     # --- DJ Effects Guest (only persona with dj_effect) ---

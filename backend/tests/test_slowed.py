@@ -21,7 +21,7 @@ def test_effects_guests_and_voices():
     assert PERSONAS["guest_chill"].voice_id_omnivoice == "The Midnight Confidant"
     undertow = PERSONAS["guest_undertow"]
     assert undertow.name == "The Undertow" and undertow.voice_id_omnivoice == "deep radio voice"
-    assert undertow.speed_base == 0.82 and undertow.slot_bias == {"energy_range": (0.0, 0.5)}
+    assert undertow.speed_base == 0.87 and undertow.slot_bias == {"energy_range": (0.0, 0.5)}
     # Slowed sets only: never picked for a normal takeover.
     assert undertow not in get_guest_personas() and PERSONAS["guest_chill"] in get_guest_personas()
     assert set(slowed.GUESTS) == {"guest_chill", "guest_undertow"}

@@ -443,7 +443,7 @@ def play_announcement(text: str, next_song_filepath: str, trigger_type: str | No
         return None
     logger.debug("play_announcement: calling tts_say()...")
     dj = get_persona("dj")
-    base_speed = dj.speed_base if dj else 0.90
+    base_speed = dj.speed_base if dj else 0.92
     # Apply user-configurable speed multiplier
     try:
         from db import database
