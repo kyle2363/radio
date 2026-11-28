@@ -46,7 +46,7 @@ object M3u {
 
     /** The #PLAYLIST tag, else the file name without its extension, as a valid synced playlist name. */
     fun playlistName(tag: String?, displayName: String?): String {
-        val clean = { value: String? -> value?.filter { it.code >= 32 }?.trim()?.take(PlaylistSyncRules.NAME_LIMIT)?.trim()?.ifEmpty { null } }
+        val clean = { value: String? -> value?.filter { it.code >= 32 }?.trim()?.let { PlaylistSyncRules.takeName(it, PlaylistSyncRules.NAME_LIMIT) }?.trim()?.ifEmpty { null } }
         return clean(tag) ?: clean(displayName?.replace(Regex("\\.m3u8?$", RegexOption.IGNORE_CASE), ""))
             ?: "Imported playlist"
     }

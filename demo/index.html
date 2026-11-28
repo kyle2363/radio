@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#060e1c">
-  <meta name="description" content="A buildless preview of AI Radio Station."><title>Radio — AI Radio Station</title>
-  <link rel="stylesheet" href="./styles.css?v=3"><script type="module" src="./app.js?v=2"></script>
+  <meta name="description" content="A buildless preview of AI Radio Station: the desktop radio and the Android app."><title>Radio — AI Radio Station</title>
+  <link rel="stylesheet" href="./styles.css?v=4"><link rel="stylesheet" href="./phone.css?v=1"><script type="module" src="./app.js?v=3"></script>
 </head>
 <body>
   <a class="skip-link" href="#player">Skip to player</a>
-  <header class="topbar"><a class="brand" href="#player" aria-label="Radio"><svg width="26" height="26" viewBox="0 0 180 180" aria-hidden="true"><path d="M30 90C50 62 70 62 90 90s40 28 60 0" stroke="var(--brand-drift)" stroke-opacity=".18" stroke-width="16" fill="none" stroke-linecap="round"/><path d="M30 90C50 62 70 62 90 90s40 28 60 0" stroke="var(--brand-drift)" stroke-width="5" fill="none" stroke-linecap="round"/></svg><span class="brand-name">Radio</span><span class="mode-pill">Radio</span><span class="demo-pill">DEMO</span></a><a class="repo-link" href="https://github.com/kyle2363/radio" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a></header>
+  <header class="topbar"><a class="brand" href="#player" aria-label="Radio"><svg width="26" height="26" viewBox="0 0 180 180" aria-hidden="true"><path d="M30 90C50 62 70 62 90 90s40 28 60 0" stroke="var(--brand-drift)" stroke-opacity=".18" stroke-width="16" fill="none" stroke-linecap="round"/><path d="M30 90C50 62 70 62 90 90s40 28 60 0" stroke="var(--brand-drift)" stroke-width="5" fill="none" stroke-linecap="round"/></svg><span class="brand-name">Radio</span><span class="mode-pill">Radio</span><span class="demo-pill">DEMO</span></a><div class="view-switch" role="group" aria-label="Preview"><button type="button" data-view="desktop" aria-pressed="true">Desktop</button><button type="button" data-view="phone" aria-pressed="false">Phone</button></div><a class="repo-link" href="https://github.com/kyle2363/radio" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a></header>
   <main id="player" class="app-layout">
     <section class="main-column" aria-label="Radio player and controls">
       <article class="now-playing">
@@ -23,6 +23,21 @@
       <section class="controls-block volume-tuning"><label class="range-label" for="volume-wide"><span>VOLUME</span><span id="volume-value">35%</span></label><input class="volume-wide" id="volume-wide" type="range" min="0" max="100" value="35" aria-label="Volume"><div class="range-divider"></div><div class="range-label"><span>EXPLORATION · SAMPLE</span><span>30%</span></div><div class="static-range" aria-hidden="true"><span></span></div></section>
     </section>
     <aside class="right-rail" aria-label="Queue and station context"><section class="queue-section"><div class="rail-heading"><span>UP NEXT</span><span id="queue-count">03</span></div><ol id="queue-list" class="queue-list"></ol><p class="queue-caption">A snapshot of this demo station.</p></section><section class="context-section"><span class="badge b-teal" id="context-mood">chill</span><span class="badge b-blue">mood listener</span><span class="badge b-dim" id="context-cluster">C07</span><span class="badge b-dim" id="context-energy">→ energy</span></section><section class="demo-note"><strong>Demo preview</strong><p>Fictional tracks and gentle synthesized tones. No live AI or personal library is connected.</p></section></aside>
+  </main>
+  <main id="phone-view" class="phone-view" aria-label="Android app preview" hidden>
+    <div class="phone-intro">
+      <span class="phone-kicker">ANDROID APP</span>
+      <h1>Your music, on the phone, offline</h1>
+      <p>The Android app plays the music already on your phone. Radio learns from what you like and skip without a server, and pairing with the desktop adds matched songs, synced likes and playlists, and desktop voices.</p>
+      <ul>
+        <li><strong>Radio</strong> picks a mood, builds a mix, and takes <em>Not for me</em> as a hint.</li>
+        <li><strong>Slow it down</strong> plays the next songs slower and lower. Try it here; the tones drop.</li>
+        <li><strong>Library</strong> plays from a snapshot, so searching or sorting later won't reorder what's playing.</li>
+        <li><strong>Settings</strong> covers palettes, normalization and the sleep timer.</li>
+      </ul>
+      <p class="phone-fine">Same fictional station as the desktop view. This is an illustration of the app, not the app itself.</p>
+    </div>
+    <div id="phone-root" class="phone-root"></div>
   </main>
   <section class="project-info"><p>AI Radio Station</p><span>Desktop recommendations with shared listening context. Native Android playback and offline Radio.</span><a href="https://github.com/kyle2363/radio#readme" target="_blank" rel="noreferrer">Project and setup guide ↗</a></section>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

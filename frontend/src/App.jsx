@@ -49,6 +49,7 @@ import { createNonOverlappingPoll } from "./polling.js";
 import { RadioProvider, useSharedRadio, useFetchStatus, useWebSocket, useOnboarding } from "./hooks/useRadioState";
 import usePlaybackState from "./hooks/usePlaybackState";
 import useQueueState from "./hooks/useQueueState";
+import { focusedControlOwnsKey } from "./hooks/shortcutTarget";
 import useMoodState from "./hooks/useMoodState";
 import useUIState from "./hooks/useUIState";
 
@@ -72,12 +73,12 @@ function AppInner({ outputPlayback }) {
     handleVolumeChange, handleSeek, handlePlay, handlePause, handleNext,
     handleHeart, handleThumbsDown, handleReplay, handleClearQueue,
     doUndo, setUndoState, setShowSkipFeedback,
-    applyPlaybackStatus,
+    applyPlaybackStatus, refreshPlaybackStatus,
     setCurrentSong, setIsPlaying, setPositionMs, setDurationMs, setAudioRms,
   } = playback;
 
   // Queue state
-  const { queue, queueRebuilding, whyReason, handlePromoteSong, handleRemoveFromQueue, setQueue, setQueueRebuilding, setWhyReason } = useQueueState(currentSongRef);
+  const { queue, queueRebuilding, whyReason, handlePromoteSong, handleRemoveFromQueue, setQueue, setQueueRebuilding, setWhyReason } = useQueueState(currentSongRef, refreshPlaybackStatus);
 
   // Rebuild queue with HTTP polling (no WebSocket dependency)
   const handleRebuild = useCallback(async () => {
@@ -229,7 +230,7 @@ function AppInner({ outputPlayback }) {
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable) return;
+      if (focusedControlOwnsKey(e.target, e.key)) return;
       const st = sRef.current;
       if ((e.ctrlKey || e.metaKey) && e.key === "k") { e.preventDefault(); st.setShowQuickSearch?.(v => !v); return; }
       if ((e.ctrlKey || e.metaKey) && e.key === "z") {

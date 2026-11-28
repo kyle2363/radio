@@ -32,7 +32,7 @@ jobs:
       - name: Stage public site only
         run: |
           mkdir -p .test-runtime/demo-pages
-          cp demo/index.html demo/styles.css demo/app.js demo/model.mjs .test-runtime/demo-pages/
+          cp demo/index.html demo/styles.css demo/phone.css demo/app.js demo/model.mjs demo/audio.mjs demo/phone.mjs .test-runtime/demo-pages/
           touch .test-runtime/demo-pages/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

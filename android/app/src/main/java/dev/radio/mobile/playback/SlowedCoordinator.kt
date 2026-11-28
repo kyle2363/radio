@@ -17,6 +17,10 @@ data class SlowedUi(
     val manual: Boolean = false,
     val preset: SlowedPreset? = null,
     val songsLeft: Int = 0,
+    /** Presets the manual menu offers: every preset with banked opener lines, Tune's choices first. */
+    val choices: List<SlowedPreset> = emptyList(),
+    /** Presets Tune allows in automatic sets; the others in [choices] are manual-only overrides. */
+    val autoPresets: Set<SlowedPreset> = emptySet(),
 )
 
 /**
@@ -364,10 +368,12 @@ internal class SlowedCoordinator(
         val playback = engine.state.value
         val offered = SlowedPolicy.allowed(settings, radio.talkSettings.value.enabled, playback.radioActive, radio.state.value.feel, radio.slowedFeels.value)
         val s = set
-        val hasLines = settings.presets.any { SlowedBankPolicy.guestsWithOpeners(bank.state.value.lines, it, manual = true).isNotEmpty() }
+        val withLines = SlowedPreset.entries.filter { SlowedBankPolicy.guestsWithOpeners(bank.state.value.lines, it, manual = true).isNotEmpty() }
+        val hasLines = withLines.any { it in settings.presets }
         ui.value = SlowedUi(offered = offered, canStart = offered && hasLines && !playback.talkPlaying,
             reason = if (offered && !hasLines) "No Slowed lines yet" else null,
-            running = s?.committed == true, manual = s?.manual == true, preset = s?.preset, songsLeft = s?.songsLeft ?: 0)
+            running = s?.committed == true, manual = s?.manual == true, preset = s?.preset, songsLeft = s?.songsLeft ?: 0,
+            choices = withLines.sortedBy { it !in settings.presets }, autoPresets = settings.presets)
         radio.publishSlowedUi(ui.value)
     }
 }

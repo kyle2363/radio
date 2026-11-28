@@ -7,8 +7,15 @@ The demo does not run live AI or access any visitor music.
 
 The interface follows the desktop app's compact player and queue layout, navy
 theme tokens, teal controls, transport icons, segmented moods, compact queue
-cards, and Orbit visualization. It demonstrates a subset of the desktop UI;
-the footer also introduces the independent Android player. Queue slot labels
+cards, and Orbit visualization. It demonstrates a subset of the desktop UI.
+
+The **Phone** switch in the header (or `#phone`) shows an illustrative take on
+the Android app driven by the same station: Radio (moods, New mix, Not for me,
+Vibe lock, Slow it down), Library (search, sort, snapshot queues), Settings
+(palettes, theme, normalization, sleep timer), the mini-player and the Now
+Playing sheet with its queue. Slowed presets lower the synthesized tones. Phone
+code lives in `phone.mjs` and `phone.css`; shared rules stay in `model.mjs`.
+Playback only counts as started once Web Audio is running (`audio.mjs`). Queue slot labels
 and track measurements are illustrative sample data.
 
 ## Preview
@@ -28,7 +35,8 @@ HTML directly with `file://`, because browser modules require HTTP.
 node --test demo/tests/*.test.mjs
 ```
 
-Manual checks: play/pause, next, seeking, volume, each mood, new mix, likes,
+Manual checks: play/pause (and a browser without Web Audio), the Phone switch,
+each phone tab, the Now Playing sheet, play/pause, next, seeking, volume, each mood, new mix, likes,
 Vibe lock, keyboard navigation, narrow mobile width, and reduced motion.
 
 ## Publish on GitHub Pages

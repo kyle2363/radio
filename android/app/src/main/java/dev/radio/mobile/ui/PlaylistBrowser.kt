@@ -170,6 +170,7 @@ fun PlaylistBrowser(state: PlaylistsState, repository: PlaylistRepository, catal
                     val rowMenu = remember { mutableStateOf(false) }
                     LibraryRow(playlist.name, "${state.songIds(playlist.id).size} songs" + when {
                         playlist.remoteDeleted -> " · Deleted on desktop"
+                        state.otherDesktop(playlist) -> " · Synced with another desktop"
                         playlist.synced -> " · Synced"
                         else -> ""
                     }, Symbol.Queue, selected = if (selecting) playlist.id in selection.selection.ids else null, onSelect = { selection.begin(playlist.id) }, trailing = {

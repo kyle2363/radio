@@ -263,8 +263,15 @@ private fun SlowedControls(slowed: dev.radio.mobile.playback.SlowedUi, muted: Co
         Box {
             StationOutlinedButton("Slow it down", { menu = true }, Modifier.fillMaxWidth().testTag("slow-it-down"), enabled = slowed.canStart)
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                dev.radio.mobile.playback.SlowedPreset.entries.forEach { preset ->
-                    DropdownMenuItem(text = { Text(preset.label) }, onClick = { menu = false; onSlowDown(preset) }, modifier = Modifier.testTag("slow-${preset.id}"))
+                // Presets turned off in Tune stay available as a deliberate manual choice, labelled as such.
+                slowed.choices.forEach { preset ->
+                    val manualOnly = preset !in slowed.autoPresets
+                    DropdownMenuItem(text = {
+                        Column {
+                            Text(preset.label)
+                            if (manualOnly) Text("Off for automatic sets", color = muted, fontSize = 12.sp)
+                        }
+                    }, onClick = { menu = false; onSlowDown(preset) }, modifier = Modifier.testTag("slow-${preset.id}"))
                 }
                 DropdownMenuItem(text = { Text("Surprise me") }, onClick = { menu = false; onSlowDown(null) }, modifier = Modifier.testTag("slow-surprise"))
             }

@@ -26,6 +26,7 @@ class LibraryMigrationTest {
     @Test fun v11MigrationAddsEmptyLocalPlayContextAndStatsIndices() = verifyMigration(11)
     @Test fun v12MigrationAddsEmptyFeelStorage() = verifyMigration(12)
     @Test fun v13MigrationAddsEmptyTalkStats() = verifyMigration(13)
+    @Test fun v14MigrationBindsSyncedPlaylistsToTheirDesktop() = verifyMigration(14)
     private fun verifyMigration(version: Int) = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
@@ -57,9 +58,13 @@ class LibraryMigrationTest {
                 db.execSQL("INSERT INTO portable_sync_owner (ownerKey,serverId,deviceId,installationMarker,quarantined) VALUES ('owner','server','device','marker',0)")
                 db.execSQL("INSERT INTO portable_profile_registers (serverId,registerKey,logicalClock,deviceId,eventId,kind,valueJson,payload) VALUES ('server','mood',5,'device','event','profile_mood','\"chill\"','{}')")
             }
+            if (version >= 14) {
+                db.execSQL("INSERT INTO local_playlists (id, name, nameKey, createdAt, updatedAt, synced, remoteDeleted) VALUES ('shared', 'Shared', 'shared', 1, 1, 1, 0)")
+                db.execSQL("INSERT INTO portable_profile_registers (serverId,registerKey,logicalClock,deviceId,eventId,kind,valueJson,payload) VALUES ('desk','playlist_name:shared',5,'device','e2','playlist_renamed','\"Shared\"','{}')")
+            }
             db.version = version
         }
-        val db = Room.databaseBuilder(context, LibraryDatabase::class.java, file.absolutePath).addMigrations(LIBRARY_MIGRATION_1_2, LIBRARY_MIGRATION_2_3, LIBRARY_MIGRATION_3_4, LIBRARY_MIGRATION_4_5, LIBRARY_MIGRATION_5_6, LIBRARY_MIGRATION_6_7, LIBRARY_MIGRATION_7_8, LIBRARY_MIGRATION_8_9, LIBRARY_MIGRATION_9_10, LIBRARY_MIGRATION_10_11, LIBRARY_MIGRATION_11_12, LIBRARY_MIGRATION_12_13, LIBRARY_MIGRATION_13_14).build()
+        val db = Room.databaseBuilder(context, LibraryDatabase::class.java, file.absolutePath).addMigrations(LIBRARY_MIGRATION_1_2, LIBRARY_MIGRATION_2_3, LIBRARY_MIGRATION_3_4, LIBRARY_MIGRATION_4_5, LIBRARY_MIGRATION_5_6, LIBRARY_MIGRATION_6_7, LIBRARY_MIGRATION_7_8, LIBRARY_MIGRATION_8_9, LIBRARY_MIGRATION_9_10, LIBRARY_MIGRATION_10_11, LIBRARY_MIGRATION_11_12, LIBRARY_MIGRATION_12_13, LIBRARY_MIGRATION_13_14, LIBRARY_MIGRATION_14_15).build()
         try {
             assertEquals("Music", db.library().root()!!.name)
             assertEquals("keep", db.library().allSongs().single().id)
@@ -75,7 +80,9 @@ class LibraryMigrationTest {
                 assertEquals(listOf("keep"), db.playlists().songs("pl"))
                 assertFalse(db.playlists().playlist("pl")!!.synced)
                 assertNull(db.playlists().entries("pl").single().positionKey)
+                assertNull(db.playlists().playlist("pl")!!.syncServerId)
             }
+            if (version >= 14) assertEquals("desk", db.playlists().playlist("shared")!!.syncServerId)
             if (version >= 5) assertEquals(-12.0, db.loudness().observe().first().single().integratedLufs!!, 0.0)
             assertNull(db.catalogs().latest())
             assertTrue(db.feels().feels().isEmpty())

@@ -81,6 +81,8 @@ export async function waitForQueue(timeoutMs = 60000, pollMs = 1000, currentIds 
 }
 
 export const skipSong = () => post("/api/queue/skip");
+// Advance to the head of the queue without a skip signal ("Play now").
+export const playQueuedNext = () => post("/api/queue/play-next");
 export const clearQueue = () => post("/api/queue/clear");
 export const replaySong = () => post("/api/queue/replay");
 export const addToQueue = (id) => post(`/api/queue/add/${id}`);
@@ -213,7 +215,8 @@ export const fetchCollectionSongs = (id) => get(`/api/collections/${id}/songs`);
 export const addToCollection = (id, song_id, position) => post(`/api/collections/${id}/songs`, { song_id, position });
 export const removeFromCollection = (id, song_id) => del(`/api/collections/${id}/songs/${song_id}`);
 export const reorderCollection = (id, song_ids) => put(`/api/collections/${id}/reorder`, { song_ids });
-export const setCollectionSync = (id, enabled) => put(`/api/collections/${id}/sync`, { enabled });
+// Re-sharing after phone edits returns { synced: false, conflict } until `keep` ("desktop" | "phone") is chosen.
+export const setCollectionSync = (id, enabled, keep = null) => put(`/api/collections/${id}/sync`, { enabled, keep });
 
 // ── Taste Reseed ─────────────────────────────────────────
 export const reseedTaste = () => post("/api/taste/reseed");

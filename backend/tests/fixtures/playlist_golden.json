@@ -7,5 +7,16 @@
     {"a": "az", "b": "b", "key": "azi"},
     {"a": "1", "b": "11", "key": "10i"},
     {"a": "zz", "b": null, "key": "zzi"}
+  ],
+  "keys_between": [
+    {"a": null, "b": null, "n": 7, "keys": ["4", "9", "d", "i", "m", "r", "v"]},
+    {"a": "i", "b": null, "n": 5, "keys": ["k", "m", "r", "t", "v"]},
+    {"a": null, "b": "1", "n": 3, "keys": ["09", "0i", "0r"]},
+    {"a": "g", "b": "h", "n": 4, "keys": ["g4", "g9", "gi", "gr"]},
+    {"a": "zz", "b": null, "n": 6, "keys": ["zz4", "zz9", "zzd", "zzi", "zzm", "zzr"]}
+  ],
+  "reposition": [
+    {"desired": ["1", "2", "3"], "current": {"2": "m"}, "keys": ["b", "m", "t"]},
+    {"desired": ["1", "2"], "current": {"1": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"}, "keys": ["9", "i"]}
   ]
 }

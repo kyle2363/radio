@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from datetime import datetime
 import hashlib
 import json
+import logging
 import math
 from pathlib import Path
 import secrets
@@ -18,6 +19,8 @@ from uuid import uuid4
 from db import database
 from portable import feel as feel_rules
 from portable import playlists as playlist_rules
+
+logger = logging.getLogger(__name__)
 
 SCOPES = frozenset({"catalog:read", "profile:read", "profile:write", "dj:read", "recommend:read"})
 KINDS = frozenset({"song_started", "song_completed", "song_skipped", "song_replayed",
@@ -492,12 +495,14 @@ class PortableProfileStore:
         hold them. A delete unlinks and keeps the desktop collection.
         """
         state = self._playlist_state(conn, pid)
+        link = conn.execute("SELECT collection_id,deleted FROM portable_playlists WHERE playlist_id=?", (pid,)).fetchone()
+        if link and link[1] == 2:
+            # Unshared on the desktop: the phone's edits, deletes included, stay in the
+            # registers only, and the link survives so a later restore cannot re-share it.
+            return
         if state["deleted"]:
             conn.execute("INSERT OR REPLACE INTO portable_playlists VALUES (?,NULL,1)", (pid,))
             return
-        link = conn.execute("SELECT collection_id,deleted FROM portable_playlists WHERE playlist_id=?", (pid,)).fetchone()
-        if link and link[1] == 2:
-            return  # Unshared on the desktop: the phone's edits stay in the registers only.
         cid = link[0] if link else None
         if cid is not None and not conn.execute("SELECT 1 FROM collections WHERE id=?", (cid,)).fetchone():
             cid = None
@@ -532,6 +537,8 @@ class PortableProfileStore:
         positions = playlist_rules.reposition(desired, {k: v for k, v in current.items() if k in desired})
         name = " ".join(row[0].split())[:playlist_rules.NAME_LIMIT].strip() or "Playlist"
         snapshot = {"playlist_name:" + pid: name}
+        if state["deleted"]:
+            snapshot["playlist_deleted:" + pid] = False  # re-shared after a phone delete: bring it back
         for member in desired:
             snapshot[f"playlist_member:{pid}:{member}"] = {"present": True, "position": positions[member]}
         # Desktop only decides catalog songs; phone-only members are left alone.
@@ -540,8 +547,15 @@ class PortableProfileStore:
                 snapshot[f"playlist_member:{pid}:{member}"] = {"present": False, "position": position}
         return snapshot
 
-    def share_collection(self, collection_id):
-        """Opt a desktop collection into playlist sync; idempotent. Returns its playlist id."""
+    def share_collection(self, collection_id, keep="desktop"):
+        """Opt a desktop collection into playlist sync; idempotent. Returns its playlist id.
+
+        Re-sharing an unshared collection keeps its playlist id. ``keep`` picks which copy
+        wins where the phone changed it meanwhile: "desktop" exports the collection on the
+        next capture, "phone" rewrites the collection from the synced playlist now.
+        """
+        if keep not in ("desktop", "phone"):
+            raise ValueError("keep must be 'desktop' or 'phone'")
         with self.transaction() as conn:
             if not conn.execute("SELECT 1 FROM collections WHERE id=?", (collection_id,)).fetchone():
                 raise ValueError("Collection is missing")
@@ -549,12 +563,37 @@ class PortableProfileStore:
                                (collection_id,)).fetchone()
             if row:
                 if row[1] == 2:
-                    # Sharing again keeps the playlist id; the next capture exports the desktop's copy.
                     conn.execute("UPDATE portable_playlists SET deleted=0 WHERE playlist_id=?", (row[0],))
+                    if keep == "phone":
+                        if self._playlist_state(conn, row[0])["deleted"]:
+                            raise ValueError("The phone deleted this playlist; keep the desktop copy instead")
+                        self._materialize(conn, row[0])
                 return row[0]
             pid = str(uuid4())
             conn.execute("INSERT INTO portable_playlists VALUES (?,?,0)", (pid, collection_id))
             return pid
+
+    def reshare_conflict(self, collection_id):
+        """How the synced playlist differs from an unshared collection, or None when sharing needs no choice."""
+        with database.get_connection_cm() as conn:
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='portable_playlists'").fetchone():
+                return None
+            row = conn.execute("SELECT playlist_id FROM portable_playlists WHERE collection_id=? AND deleted=2",
+                               (collection_id,)).fetchone()
+            if not row:
+                return None
+            pid = row[0]
+            state = self._playlist_state(conn, pid)
+            desk_name = conn.execute("SELECT name FROM collections WHERE id=?", (collection_id,)).fetchone()
+            desk_songs = [str(r[0]) for r in conn.execute(
+                "SELECT song_id FROM collection_songs WHERE collection_id=? ORDER BY position,added_at,song_id", (collection_id,))]
+            phone_songs = [m["key"] for m in state["members"] if m["key"].isdecimal()]
+            desk_name = " ".join(desk_name[0].split())[:playlist_rules.NAME_LIMIT].strip() if desk_name else None
+            if not state["deleted"] and (state["name"] is None or state["name"] == desk_name) and phone_songs == desk_songs:
+                return None
+            return {"playlist_id": pid,
+                    "desktop": {"name": desk_name, "songs": len(desk_songs)},
+                    "phone": {"name": state["name"], "songs": len(state["members"]), "deleted": state["deleted"]}}
 
     def unshare_collection(self, collection_id):
         """Stop syncing a desktop collection here. Phones keep their copy; nothing is deleted."""
@@ -573,7 +612,12 @@ class PortableProfileStore:
     def _capture_playlists(self, conn, clock):
         catalog_id = None
         for pid, cid in conn.execute("SELECT playlist_id,collection_id FROM portable_playlists WHERE deleted=0").fetchall():
-            snapshot = self._collection_snapshot(conn, pid, cid)
+            try:
+                snapshot = self._collection_snapshot(conn, pid, cid)
+            except ValueError:
+                # One collection must never block history, settings or other playlists.
+                logger.exception("Skipping playlist %s in this sync: its collection could not be exported", pid)
+                continue
             keys = self._playlist_keys(pid)
             query = "SELECT key,value FROM {} WHERE key IN (?,?) OR key LIKE ?"
             baseline = dict(conn.execute(query.format("portable_desktop_snapshot"), keys))

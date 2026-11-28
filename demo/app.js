@@ -1,4 +1,6 @@
-import { MOODS, createStation, setMood, nextTrack, toggleLike, toggleVibeLock, newMix, currentTrack } from './model.mjs';
+import { MOODS, createStation, setMood, nextTrack, toggleLike, toggleVibeLock, newMix, currentTrack, playFrom, notForMe, setSlowed, slowedRate, SLOWED_PRESETS } from './model.mjs';
+import { resumeAudio } from './audio.mjs';
+import { mountPhone } from './phone.mjs';
 
 const $ = selector => document.querySelector(selector);
 const moodLabels = { neutral: 'NEUTRAL', chill: 'CHILL / LOW KEY', energetic: 'ENERGY / LIFTED', focus: 'FOCUS', melancholy: 'MELANCHOLY', discovery: 'DISCOVERY' };
@@ -22,6 +24,8 @@ let audio = null;
 let voices = [];
 let vizTick = 0;
 let vizFrame = 0;
+let phone = null;
+let startToken = 0;
 
 function fmt(seconds) { return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`; }
 function currentIndex() { return state.queue.findIndex(track => track.id === state.currentId); }
@@ -72,15 +76,25 @@ function render() {
   }).join('');
   const vol = Number($('#volume-wide').value); $('#volume-value').textContent = `${vol}%`; updateSlider($('#volume-wide'), vol / 100);
   drawWave();
+  phone?.render();
 }
 function stopVoices() { voices.forEach(voice => { try { voice.stop(); } catch {} }); voices = []; }
-function startAudio() {
-  if (!audio) { const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) { notify('Synthesized audio is not supported in this browser.'); return; } audio = new Ctx(); }
-  audio.resume(); stopVoices(); const track = currentTrack(state); const gain = audio.createGain(); gain.gain.value = Number($('#volume-wide').value) / 100 * .055; gain.connect(audio.destination);
-  [1, 1.25, 1.5, 1.25].forEach((ratio, i) => { const osc = audio.createOscillator(), voiceGain = audio.createGain(); osc.type = i ? 'triangle' : 'sine'; osc.frequency.value = track.tone * ratio; voiceGain.gain.value = i ? .11 : .56; osc.connect(voiceGain).connect(gain); osc.start(); voices.push(osc); });
+/** Starts the synthesized tones; false (with a notice) when the browser has no audio or blocks it. */
+async function startAudio() {
+  const token = ++startToken;
+  const result = await resumeAudio(audio, window.AudioContext || window.webkitAudioContext);
+  audio = result.audio;
+  if (!result.ok) { notify(result.reason); return false; }
+  if (token !== startToken) return true; // a newer start replaced this one
+  stopVoices(); const track = currentTrack(state); const rate = slowedRate(state); const gain = audio.createGain(); gain.gain.value = Number($('#volume-wide').value) / 100 * .055; gain.connect(audio.destination);
+  [1, 1.25, 1.5, 1.25].forEach((ratio, i) => { const osc = audio.createOscillator(), voiceGain = audio.createGain(); osc.type = i ? 'triangle' : 'sine'; osc.frequency.value = track.tone * ratio * rate; voiceGain.gain.value = i ? .11 : .56; osc.connect(voiceGain).connect(gain); osc.start(); voices.push(osc); });
   voices.push({ stop: () => { gain.gain.setTargetAtTime(0, audio.currentTime, .08); setTimeout(() => { try { gain.disconnect(); } catch {} }, 400); } });
+  return true;
 }
-function setPlaying(value) { playing = value; if (playing) { startAudio(); clearInterval(timer); cancelAnimationFrame(vizFrame); vizFrame = 0; timer = setInterval(() => { if (!playing) return; position++; if (position >= currentTrack(state).duration) { advance(); return; } render(); }, 1000); } else { clearInterval(timer); cancelAnimationFrame(vizFrame); vizFrame = 0; stopVoices(); } render(); }
+// The clock only runs once audio actually started, so a silent browser never shows playback advancing.
+async function setPlaying(value) {
+  if (value && !playing) { if (!(await startAudio())) { playing = false; render(); return; } }
+  playing = value; if (playing) { clearInterval(timer); cancelAnimationFrame(vizFrame); vizFrame = 0; timer = setInterval(() => { if (!playing) return; position++; if (position >= currentTrack(state).duration) { advance(); return; } render(); }, 1000); } else { clearInterval(timer); cancelAnimationFrame(vizFrame); vizFrame = 0; stopVoices(); } render(); }
 function advance() { state = nextTrack(state); position = 0; if (playing) startAudio(); render(); }
 function changeMood(mood) {
   if (state.vibeLocked) { notify('Vibe lock is holding the current mood. Turn it off to change.'); return; }
@@ -96,5 +110,43 @@ els.like.addEventListener('click', () => { state = toggleLike(state); render(); 
 els.lock.addEventListener('click', () => { state = toggleVibeLock(state); render(); notify(state.vibeLocked ? 'Vibe lock on. The current mood is held.' : 'Vibe lock off. Choose another mood anytime.'); });
 els.seek.addEventListener('input', event => { position = Number(event.target.value); render(); });
 $('#volume-wide').addEventListener('input', () => { render(); if (audio && playing) startAudio(); });
-window.addEventListener('resize', drawWave); render();
+
+phone = mountPhone($('#phone-root'), {
+  get: () => ({ state, position, playing }),
+  play: value => setPlaying(value),
+  next: advance,
+  replay: () => { position = 0; if (!playing) setPlaying(true); else { startAudio(); render(); } },
+  newMix: createNewMix,
+  setMood: changeMood,
+  like: () => els.like.click(),
+  vibe: () => els.lock.click(),
+  notForMe: () => { state = notForMe(state); position = 0; if (playing) startAudio(); render(); notify("Not for me. Radio won't suggest it again."); },
+  seek: seconds => { position = seconds; render(); },
+  playFrom: (list, id) => { state = playFrom(state, list, id); position = 0; render(); if (playing) startAudio(); else setPlaying(true); },
+  slow: presetId => {
+    state = setSlowed(state, presetId); if (playing) startAudio(); render();
+    notify(presetId ? `${SLOWED_PRESETS.find(p => p.id === presetId).label} set. The next songs play slower and lower.` : 'Back to normal speed.');
+    if (presetId && !playing) setPlaying(true);
+  },
+  notify,
+});
+
+// Desktop / Phone preview switch; #phone links straight to the phone.
+const views = { desktop: $('#player'), phone: $('#phone-view') };
+function showView(name, focus = false) {
+  if (!views[name]) name = 'desktop';
+  Object.entries(views).forEach(([key, el]) => { el.hidden = key !== name; });
+  document.querySelectorAll('[data-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === name)));
+  document.body.dataset.view = name;
+  if (name === 'phone') phone.render(); else drawWave();
+  if (focus) (name === 'phone' ? $('#phone-root .p-mini-open') : els.play)?.focus();
+}
+document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
+  history.replaceState(null, '', button.dataset.view === 'phone' ? '#phone' : location.pathname + location.search);
+  showView(button.dataset.view);
+}));
+window.addEventListener('hashchange', () => showView(location.hash === '#phone' ? 'phone' : 'desktop'));
+window.addEventListener('resize', drawWave);
+showView(location.hash === '#phone' ? 'phone' : 'desktop');
+render();
 

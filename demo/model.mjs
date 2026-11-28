@@ -64,3 +64,35 @@ export function newMix(state) {
   return { ...state, queue, currentId: queue[0].id, mix: state.mix + 1 };
 }
 export function currentTrack(state) { return state.queue.find(track => track.id === state.currentId) || state.queue[0]; }
+
+// ---- Phone view (Android app preview) ---------------------------------------------
+export const SLOWED_PRESETS = [
+  { id: 'really_slow', label: 'Really slow', rate: .75, note: 'Way down, deep and heavy, lots of echo' },
+  { id: 'slowed', label: 'Slowed', rate: .85, note: 'A little slower and lower, soft echo' },
+  { id: 'lofi', label: 'Lo-fi', rate: .9, note: 'Just a touch slower, warm and hazy' },
+];
+export function moodOf(trackId) { return MOODS.find(mood => TRACKS[mood].some(track => track.id === trackId)) || 'neutral'; }
+/** Every fictional track, filtered by title or artist and sorted like the phone's Library. */
+export function libraryTracks(query = '', sort = 'title') {
+  const needle = query.trim().toLowerCase();
+  const all = MOODS.flatMap(mood => TRACKS[mood]);
+  const found = needle ? all.filter(track => `${track.title} ${track.artist}`.toLowerCase().includes(needle)) : all;
+  const by = { title: (a, b) => a.title.localeCompare(b.title), artist: (a, b) => a.artist.localeCompare(b.artist) || a.title.localeCompare(b.title), duration: (a, b) => a.duration - b.duration };
+  return [...found].sort(by[sort] || by.title);
+}
+/** Play [id] from a list: the queue is a snapshot, so later searching or sorting can't reorder it. */
+export function playFrom(state, tracks, id) {
+  if (!tracks.some(track => track.id === id)) return state;
+  return { ...state, queue: tracks.map(track => ({ ...track })), currentId: id, slowed: null };
+}
+/** "Not for me": remember the dislike and move on. */
+export function notForMe(state) {
+  const dislikedIds = (state.dislikedIds || []).includes(state.currentId) ? state.dislikedIds : [...(state.dislikedIds || []), state.currentId];
+  return { ...nextTrack(state), dislikedIds, likedIds: state.likedIds.filter(id => id !== state.currentId) };
+}
+/** Start or stop a Slowed set; null returns to normal speed. */
+export function setSlowed(state, presetId) {
+  const preset = SLOWED_PRESETS.find(item => item.id === presetId) || null;
+  return { ...state, slowed: preset ? preset.id : null };
+}
+export function slowedRate(state) { return SLOWED_PRESETS.find(item => item.id === state.slowed)?.rate ?? 1; }

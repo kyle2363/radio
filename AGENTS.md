@@ -117,7 +117,7 @@ Catalog/matching, local offline Radio, manual profile sync, connected recommenda
 | Desktop audio | python-vlc (media list, gapless chaining) + browser audio engine |
 | Android UI | Kotlin 2.4.21, Jetpack Compose (BOM 2026.09.00; 2026.11+ needs SDK platform 37.1), Material 3, lifecycle 2.11.1 |
 | Android audio | Media3 ExoPlayer/Session 1.11.1 |
-| Android storage | Room 2.8.5 (schema v14), SharedPreferences for shell prefs |
+| Android storage | Room 2.8.5 (schema v15), SharedPreferences for shell prefs |
 | Android build | AGP 9.5.3, KSP 2.3.14, minSdk 35, compile/target 37, Java 11 |
 | Audio analysis | librosa + mutagen (library-wide normalization) |
 | LLM chat | Ollama or OpenAI-compatible, auto-fallback |
@@ -137,7 +137,7 @@ radio/
 │   ├── app/src/main/java/dev/radio/mobile/
 │   │   ├── MainActivity.kt   # Entry activity, notification intent
 │   │   ├── connection/       # Pairing, discovery, API client, endpoint and signature policy
-│   │   ├── data/             # Room v14, repositories, journal/sync, lyrics cache, playlists, snapshots, talk stats
+│   │   ├── data/             # Room v15, repositories, journal/sync, lyrics cache, playlists, snapshots, talk stats
 │   │   ├── music/            # Scanner, ordering, BS.1770 loudness
 │   │   ├── playback/         # Media3 service, controller, normalization, sleep
 │   │   ├── portable/         # Catalog import/validation, matching, sync policy
@@ -145,7 +145,7 @@ radio/
 │   │   └── ui/               # Compose screens, queue, player, settings, theme
 │   ├── app/src/test/         # JVM unit tests
 │   ├── app/src/androidTest/  # Instrumented tests + fixture providers
-│   └── app/schemas/          # Exported Room schemas v1–v14
+│   └── app/schemas/          # Exported Room schemas v1–v15
 │
 ├── backend/
 │   ├── main.py               # FastAPI entry (~4,800 lines, ~156 routes + 1 WS)
@@ -300,7 +300,7 @@ The manifest includes `INTERNET`, foreground media playback, and wake lock permi
 | Package | Responsibility |
 |---|---|
 | `connection/` | `PairingRepository`, `DiscoveryRepository`, `RadioApiClient`, `PairedServerStore`, `ConnectionSecurity` (endpoint policy, signed descriptors) |
-| `data/` | Room v14, `LibraryRepository`, `ListeningJournalRepository`, `PortableSyncRepository`, `LyricsRepository`, `LoudnessRepository`, `PlaybackSnapshotStore`, `Playlists` |
+| `data/` | Room v15, `LibraryRepository`, `ListeningJournalRepository`, `PortableSyncRepository`, `LyricsRepository`, `LoudnessRepository`, `PlaybackSnapshotStore`, `Playlists` |
 | `portable/` | `CatalogRepository`, `CatalogValidator`, `MatchingRepository`, `ConservativeMatcher`, `PortableSyncPolicy` |
 | `recommendation/` | `OfflineRecommender`, `RadioRepository`, `ConnectedRadioSource`, `ConnectedPolicy`, `ConnectedTuning`, `StationPolicy`, `SharedRadioProfile` |
 | `music/` | `LocalMusicScanner`, `LibraryOrdering`, `LoudnessMeter`, `LocalLoudnessAnalyzer` |
@@ -320,7 +320,7 @@ Migration tests replay every exported schema and assert library, playlists, hist
 - Recursive, read-only scans; same-named recordings keep distinct identities
 - Filename-derived labels until server matching exists
 - Sort: modified (newest default), oldest, first seen, title, filename, duration; remembered per view
-- Explicit migrations `v1→…→v13→v14`; no destructive fallback
+- Explicit migrations `v1→…→v14→v15`; no destructive fallback
 
 ### Playback service
 
@@ -417,7 +417,7 @@ Single-route groups: `/api/recommend`, `/api/archetype`, `/api/announcement`, `/
 
 `songs` carries filepath, path hash, tags, BPM, energy/valence, cluster, description, lyrics, tag sets, counters, `avg_completion`, `recovery_score`, `ingest_phase`, art, `gain_db`, and DJ-effect eligibility. `settings` seeds 72 keys.
 
-### Android Room (schema v14)
+### Android Room (schema v15)
 
 | Entity | Purpose |
 |---|---|
@@ -425,7 +425,7 @@ Single-route groups: `/api/recommend`, `/api/archetype`, `/api/announcement`, `/
 | `LocalSong` | Stable identity, URI, name, dates, duration, availability |
 | `LocalPlaybackStart` | Actual-start journal, deduplicated by attempt |
 | `LocalPlaybackSnapshot` | Atomic paused-restoration bookmark |
-| `LocalPlaylist`, `LocalPlaylistSong` | Ordered, unique membership |
+| `LocalPlaylist`, `LocalPlaylistSong` | Ordered, unique membership; synced playlists remember their desktop (`syncServerId`, v15) |
 | `LocalLoudness` | Normalization measurements by song identity |
 | `LocalListeningEvent`, `LocalEventOutbox`, `LocalJournalClock`, `LocalSongFeedback` | Immutable local events, durable ACK state/provenance, Lamport clock and feedback feed local Radio and explicit manual sync |
 | `PortableSyncCursor`, `PortableRemoteEvent`, `PortableProfileRegister`, `PortableSyncOwner` | Per-server/device download progress, remote ledger, winning shared values and installation ownership |

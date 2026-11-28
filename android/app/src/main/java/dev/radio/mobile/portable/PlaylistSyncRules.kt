@@ -5,11 +5,14 @@ package dev.radio.mobile.portable
  *
  * Name, deletion and each member are last-writer-wins registers. Member order uses
  * fractional position keys: lowercase base-36, compared as strings, never ending in
- * "0". Members sort by (position, member key). A member key is a catalog song id or
+ * "0". Members sort by (position, member key). Runs of new members are laid out by balanced
+ * midpoint splits ([keysBetween]); a layout with a key longer than [REBALANCE_LENGTH] is replaced
+ * by a fresh balanced layout of the whole list, so keys never reach the 64-character limit. A member key is a catalog song id or
  * "local:<id>" for a song the server cannot identify.
  */
 object PlaylistSyncRules {
     const val NAME_LIMIT = 80
+    const val REBALANCE_LENGTH = 48
     val KINDS = setOf("playlist_renamed", "playlist_deleted", "playlist_member_changed")
     private const val DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
     private val KEY = Regex("^[0-9a-z]{0,63}[1-9a-z]$")
@@ -22,7 +25,12 @@ object PlaylistSyncRules {
 
     fun validKey(key: String) = KEY.matches(key)
     fun validPlaylistId(id: String) = UUID_TEXT.matches(id)
-    fun validName(name: String) = name.length in 1..NAME_LIMIT && name.trim() == name && name.none { it.code < 32 }
+    /** Name length in Unicode code points, as the server counts it, so an emoji counts once. */
+    fun nameLength(name: String) = name.codePointCount(0, name.length)
+    /** The first [count] code points of [value], never splitting an emoji's surrogate pair. */
+    fun takeName(value: String, count: Int): String =
+        if (nameLength(value) <= count) value else value.substring(0, value.offsetByCodePoints(0, count))
+    fun validName(name: String) = nameLength(name) in 1..NAME_LIMIT && name.trim() == name && name.none { it.code < 32 }
     fun memberKey(songId: String?, localId: String?): String = songId ?: "local:${requireNotNull(localId)}"
 
     fun registerKey(kind: String, playlistId: String, songId: String?, localId: String?): String = when (kind) {
@@ -52,6 +60,14 @@ object PlaylistSyncRules {
         }
     }
 
+    /** [count] increasing keys strictly between [lower] and [upper], by balanced midpoint splits. */
+    fun keysBetween(lower: String?, upper: String?, count: Int): List<String> {
+        if (count <= 0) return emptyList()
+        val half = count / 2
+        val middle = keyBetween(lower, upper)
+        return keysBetween(lower, middle, half) + middle + keysBetween(middle, upper, count - half - 1)
+    }
+
     /**
      * Position keys for [desired]. The longest increasing run of [current] keys is kept
      * (earliest such run on ties), so moving one member changes one key.
@@ -70,12 +86,23 @@ object PlaylistSyncRules {
         val kept = HashSet<Int>()
         var cursor = tails.lastOrNull() ?: -1
         while (cursor >= 0) { kept += known[cursor]; cursor = parent[cursor] }
+        val filled = try { fill(desired, current, kept) } catch (_: IllegalArgumentException) { null }
+        if (filled != null && filled.values.none { it.length > REBALANCE_LENGTH }) return filled
+        return LinkedHashMap<String, String>().apply { desired.zip(keysBetween(null, null, desired.size)).forEach { (m, k) -> put(m, k) } }
+    }
+
+    /** Keep [kept] positions and lay out each run of other members between its neighbours. */
+    private fun fill(desired: List<String>, current: Map<String, String>, kept: Set<Int>): Map<String, String> {
         val result = LinkedHashMap<String, String>()
-        var previous: String? = null
-        desired.forEachIndexed { index, member ->
-            previous = if (index in kept) current.getValue(member)
-            else keyBetween(previous, ((index + 1) until desired.size).firstOrNull { it in kept }?.let { current.getValue(desired[it]) })
-            result[member] = previous!!
+        var index = 0
+        while (index < desired.size) {
+            if (index in kept) { result[desired[index]] = current.getValue(desired[index]); index++; continue }
+            var end = index
+            while (end < desired.size && end !in kept) end++
+            val lower = if (index > 0) current.getValue(desired[index - 1]) else null
+            val upper = if (end < desired.size) current.getValue(desired[end]) else null
+            desired.subList(index, end).zip(keysBetween(lower, upper, end - index)).forEach { (m, k) -> result[m] = k }
+            index = end
         }
         return result
     }

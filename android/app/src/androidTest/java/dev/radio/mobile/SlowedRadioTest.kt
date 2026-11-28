@@ -264,6 +264,21 @@ class SlowedRadioTest {
         assertEquals(4, slowed!!.state.value.songsLeft)
     }
 
+    @Test fun slowItDownFromAPausedStationPlaysTheOpenerAtOnce() {
+        prepareSlowed()
+        val engine = startPlayer()
+        main { engine.beginRadio(listOf(song("long1"), song("long2"), song("short1"))) }
+        await("Radio didn't start") { engine.state.value.isPlaying && engine.state.value.currentId == "long1" }
+        main { engine.pause() }
+        await("Didn't pause") { !engine.state.value.isPlaying }
+        await("Slow it down isn't offered") { slowed!!.state.value.canStart }
+        // Tune allows only Slowed; presets with lines stay listed, Tune's first.
+        assertEquals(SlowedPreset.SLOWED, slowed!!.state.value.choices.first())
+        assertEquals(setOf(SlowedPreset.SLOWED), slowed!!.state.value.autoPresets)
+        main { slowed!!.startManual(SlowedPreset.SLOWED) }
+        await("Opener didn't play from pause") { engine.state.value.talkPlaying && engine.state.value.talk?.info?.slowed?.moment == "opener" }
+    }
+
     @Test fun leavingRadioStopsSlowedImmediately() {
         prepareSlowed()
         val engine = startPlayer()

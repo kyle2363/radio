@@ -23,7 +23,7 @@ import threading
 import tempfile
 import time
 from datetime import datetime
-from typing import List
+from typing import List, Literal, Optional
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Form, Query, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
@@ -344,6 +344,8 @@ class CollectionReorderRequest(BaseModel):
 
 class CollectionSyncRequest(BaseModel):
     enabled: bool
+    # Re-sharing after the phone changed the playlist: which copy to keep. None asks first.
+    keep: Optional[Literal["desktop", "phone"]] = None
 
 
 class TagsRequest(BaseModel):
@@ -1785,10 +1787,14 @@ def set_collection_sync(collection_id: int, req: CollectionSyncRequest):
     """Share a collection with paired phones, or stop syncing it here (phones keep their copy)."""
     store = PortableProfileStore()
     if req.enabled:
+        if req.keep is None and (conflict := store.reshare_conflict(collection_id)):
+            return {"synced": False, "conflict": conflict}
         try:
-            playlist_id = store.share_collection(collection_id)
-        except ValueError:
-            raise HTTPException(404, "Collection not found")
+            playlist_id = store.share_collection(collection_id, keep=req.keep or "desktop")
+        except ValueError as exc:
+            if "Collection is missing" in str(exc):
+                raise HTTPException(404, "Collection not found")
+            raise HTTPException(409, str(exc))
         return {"synced": True, "playlist_id": playlist_id}
     store.unshare_collection(collection_id)
     return {"synced": False}

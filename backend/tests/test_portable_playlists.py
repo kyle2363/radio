@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from db import database
-from portable.playlists import key_between, valid_key
+from portable.playlists import key_between, keys_between, reposition, valid_key, valid_name
 from portable_sync import PortableProfileStore
 
 GOLDEN = json.loads((Path(__file__).parent / "fixtures" / "playlist_golden.json").read_text())
@@ -37,6 +37,69 @@ def test_key_between_matches_golden(case):
     assert key == case["key"]
     assert valid_key(key)
     assert (case["a"] or "") < key and (case["b"] is None or key < case["b"])
+
+
+@pytest.mark.parametrize("case", GOLDEN["keys_between"])
+def test_keys_between_matches_golden(case):
+    assert keys_between(case["a"], case["b"], case["n"]) == case["keys"]
+
+
+@pytest.mark.parametrize("case", GOLDEN["reposition"])
+def test_reposition_matches_golden(case):
+    result = reposition(case["desired"], case["current"])
+    assert [result[m] for m in case["desired"]] == case["keys"]
+
+
+def test_large_playlists_keep_short_valid_keys():
+    first = reposition([str(i) for i in range(5000)], {})
+    assert all(valid_key(k) and len(k) <= 4 for k in first.values())
+    current, order = {}, []
+    for i in range(1500):
+        order.append(f"local:{i}")
+        current = reposition(order, current)
+        keys = [current[m] for m in order]
+        assert keys == sorted(keys) and len(set(keys)) == len(keys) and all(map(valid_key, keys))
+
+
+def test_name_limit_counts_code_points():
+    note = chr(0x1F3B5)
+    assert valid_name(note * 80) and not valid_name(note * 81)
+
+
+def test_large_shared_collection_exports_and_syncs():
+    """386+ tracks used to raise "Invalid position bounds" and block every profile sync."""
+    with database.get_connection_cm() as conn:
+        conn.executemany("INSERT INTO songs(id,filepath,file_hash,title) VALUES (?,?,?,?)",
+                         [(i, f"/m/{i}.mp3", f"big-{i}", f"S{i}") for i in range(100, 700)])
+        conn.commit()
+    cid = database.create_collection("Big")
+    with database.get_connection_cm() as conn:
+        conn.executemany("INSERT INTO collection_songs(collection_id,song_id,position) VALUES (?,?,?)",
+                         [(cid, i, i) for i in range(100, 700)])
+        conn.commit()
+    store = PortableProfileStore()
+    pid = store.share_collection(cid)
+    store.capture_desktop()
+    members = store.profile()["playlists"][pid]["members"]
+    assert [m["key"] for m in members] == [str(i) for i in range(100, 700)]
+    assert all(valid_key(m["position"]) for m in members)
+
+
+def test_one_bad_collection_does_not_block_other_sync(monkeypatch):
+    store = PortableProfileStore()
+    bad, good = database.create_collection("Bad"), database.create_collection("Good")
+    database.add_to_collection(good, 1)
+    bad_pid, good_pid = store.share_collection(bad), store.share_collection(good)
+    original = PortableProfileStore._collection_snapshot
+
+    def snapshot(self, conn, pid, cid):
+        if pid == bad_pid:
+            raise ValueError("Invalid position bounds")
+        return original(self, conn, pid, cid)
+    monkeypatch.setattr(PortableProfileStore, "_collection_snapshot", snapshot)
+    store.capture_desktop()
+    playlists = store.profile()["playlists"]
+    assert bad_pid not in playlists and [m["key"] for m in playlists[good_pid]["members"]] == ["1"]
 
 
 def test_repeated_inserts_stay_ordered_and_valid():
@@ -137,6 +200,77 @@ def test_invalid_playlist_events_are_rejected(bad):
         PortableProfileStore().import_events("phone", [ev(1, **bad)])
 
 
+def test_phone_delete_and_restore_keep_a_desktop_unshare():
+    store = PortableProfileStore()
+    cid = database.create_collection("Desk")
+    database.add_to_collection(cid, 1)
+    pid = store.share_collection(cid)
+    store.capture_desktop()
+    store.unshare_collection(cid)
+    store.import_events("phone", [{**ev(60, "playlist_deleted", value=True), "playlist_id": pid},
+                                  {**ev(61, "playlist_deleted", value=False), "playlist_id": pid}])
+    assert store.shared_collection_ids() == set()
+    assert [c["id"] for c in database.get_collections() if c["name"] == "Desk"] == [cid]
+    with database.get_connection_cm() as conn:
+        assert tuple(conn.execute("SELECT collection_id,deleted FROM portable_playlists WHERE playlist_id=?",
+                            (pid,)).fetchone()) == (cid, 2)
+
+
+def test_reshare_reports_a_conflict_and_can_keep_the_phone_copy():
+    store = PortableProfileStore()
+    cid = database.create_collection("Desk")
+    database.add_to_collection(cid, 1)
+    pid = store.share_collection(cid)
+    store.capture_desktop()
+    store.unshare_collection(cid)
+    assert store.reshare_conflict(cid) is None or store.reshare_conflict(cid)["phone"]["songs"] == 1
+    store.import_events("phone", [{**ev(70, "playlist_member_changed", song_id="2", value=True, position="z"), "playlist_id": pid},
+                                  {**ev(71, "playlist_renamed", value="Phone name"), "playlist_id": pid}])
+    conflict = store.reshare_conflict(cid)
+    assert conflict["desktop"] == {"name": "Desk", "songs": 1}
+    assert conflict["phone"]["name"] == "Phone name" and conflict["phone"]["songs"] == 2
+    assert store.share_collection(cid, keep="phone") == pid
+    assert songs_of(cid) == [1, 2]
+    assert next(c for c in database.get_collections() if c["id"] == cid)["name"] == "Phone name"
+    before = store.events()["cursor"]
+    store.capture_desktop()
+    assert store.events(before)["events"] == []  # the phone's copy is not echoed back
+
+
+def test_reshare_after_phone_delete_keeps_desktop_and_restores_it():
+    store = PortableProfileStore()
+    cid = database.create_collection("Desk")
+    database.add_to_collection(cid, 1)
+    pid = store.share_collection(cid)
+    store.capture_desktop()
+    store.unshare_collection(cid)
+    store.import_events("phone", [{**ev(80, "playlist_deleted", value=True), "playlist_id": pid}])
+    assert store.reshare_conflict(cid)["phone"]["deleted"] is True
+    with pytest.raises(ValueError):
+        store.share_collection(cid, keep="phone")
+    assert store.shared_collection_ids() == set()
+    store.share_collection(cid, keep="desktop")
+    store.capture_desktop()
+    assert store.profile()["playlists"][pid]["deleted"] is False
+
+
+def test_collection_sync_route_asks_before_overwriting_phone_edits():
+    from types import SimpleNamespace
+    from tests.test_library_safety import load
+    route = load("set_collection_sync", PortableProfileStore=PortableProfileStore,
+                 CollectionSyncRequest=SimpleNamespace)["set_collection_sync"]
+    store = PortableProfileStore()
+    cid = database.create_collection("Desk")
+    database.add_to_collection(cid, 1)
+    pid = store.share_collection(cid)
+    store.capture_desktop()
+    store.unshare_collection(cid)
+    store.import_events("phone", [{**ev(90, "playlist_renamed", value="Phone"), "playlist_id": pid}])
+    first = route(cid, SimpleNamespace(enabled=True, keep=None))
+    assert first["synced"] is False and first["conflict"]["phone"]["name"] == "Phone"
+    assert route(cid, SimpleNamespace(enabled=True, keep="desktop")) == {"synced": True, "playlist_id": pid}
+
+
 def test_unshared_collection_stops_following_and_reshare_keeps_identity():
     store = PortableProfileStore()
     cid = database.create_collection("Desk")
@@ -189,9 +323,9 @@ def test_collection_sync_routes_toggle_and_list_state():
                   CollectionSyncRequest=SimpleNamespace)
     cid = database.create_collection("Desk")
     assert [c["synced"] for c in routes["list_collections"]()["collections"]] == [False]
-    on = routes["set_collection_sync"](cid, SimpleNamespace(enabled=True))
+    on = routes["set_collection_sync"](cid, SimpleNamespace(enabled=True, keep=None))
     assert on["synced"] is True and routes["list_collections"]()["collections"][0]["synced"] is True
-    assert routes["set_collection_sync"](cid, SimpleNamespace(enabled=False)) == {"synced": False}
+    assert routes["set_collection_sync"](cid, SimpleNamespace(enabled=False, keep=None)) == {"synced": False}
     assert routes["list_collections"]()["collections"][0]["synced"] is False
     with pytest.raises(HTTPException):
-        routes["set_collection_sync"](999, SimpleNamespace(enabled=True))
+        routes["set_collection_sync"](999, SimpleNamespace(enabled=True, keep=None))

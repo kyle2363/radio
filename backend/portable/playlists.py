@@ -4,7 +4,10 @@ Playlists travel as ordinary profile events. Name, deletion and each member are
 last-writer-wins registers ordered by (Lamport clock, device id, event id).
 Member order uses fractional position keys: lowercase base-36 strings compared
 lexicographically, never ending in "0", so a key always fits between two others.
-Ties between equal keys are broken by the member key.
+Ties between equal keys are broken by the member key. New members between two
+kept keys are laid out by balanced midpoint splits, so a run of n members needs
+keys of about log(n) characters, and a layout whose keys would grow past
+REBALANCE_LENGTH is replaced by a fresh balanced layout of the whole list.
 """
 import re
 import uuid
@@ -12,6 +15,8 @@ import uuid
 DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
 _KEY = re.compile(r"^[0-9a-z]{0,63}[1-9a-z]$")
 NAME_LIMIT = 80
+KEY_LIMIT = 64
+REBALANCE_LENGTH = 48
 
 
 def valid_key(key):
@@ -27,8 +32,13 @@ def valid_playlist_id(value):
         return False
 
 
+def name_length(value):
+    """Characters as both platforms count them: Unicode code points (Python ``len``)."""
+    return len(value)
+
+
 def valid_name(value):
-    return (isinstance(value, str) and 1 <= len(value) <= NAME_LIMIT and value.strip() == value
+    return (isinstance(value, str) and 1 <= name_length(value) <= NAME_LIMIT and value.strip() == value
             and not any(ord(c) < 32 for c in value))
 
 
@@ -50,6 +60,15 @@ def key_between(a, b):
             result += DIGITS[low]
             b = None  # every continuation of this prefix already sorts before b
         i += 1
+
+
+def keys_between(a, b, count):
+    """``count`` increasing keys strictly between ``a`` and ``b`` by balanced midpoint splits."""
+    if count <= 0:
+        return []
+    half = count // 2
+    middle = key_between(a, b)
+    return keys_between(a, middle, half) + [middle] + keys_between(middle, b, count - half - 1)
 
 
 def ordered_members(members):
@@ -84,12 +103,29 @@ def reposition(desired, current):
     while cursor >= 0:
         kept.add(known[cursor])
         cursor = parent[cursor]
-    result, previous = {}, None
-    for index, member in enumerate(desired):
+    try:
+        result = _fill(desired, current, kept)
+    except ValueError:  # bounds already at the key limit: no room between them
+        result = None
+    if result is None or any(len(key) > REBALANCE_LENGTH for key in result.values()):
+        result = dict(zip(desired, keys_between(None, None, len(desired))))
+    return result
+
+
+def _fill(desired, current, kept):
+    """Keep ``kept`` positions and lay out each run of other members between its neighbours."""
+    result, index = {}, 0
+    while index < len(desired):
         if index in kept:
-            previous = current[member]
-        else:
-            upper = next((current[desired[j]] for j in range(index + 1, len(desired)) if j in kept), None)
-            previous = key_between(previous, upper)
-        result[member] = previous
+            result[desired[index]] = current[desired[index]]
+            index += 1
+            continue
+        end = index
+        while end < len(desired) and end not in kept:
+            end += 1
+        lower = current[desired[index - 1]] if index > 0 else None
+        upper = current[desired[end]] if end < len(desired) else None
+        for member, key in zip(desired[index:end], keys_between(lower, upper, end - index)):
+            result[member] = key
+        index = end
     return result

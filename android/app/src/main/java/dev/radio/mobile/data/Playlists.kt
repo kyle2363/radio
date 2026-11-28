@@ -13,11 +13,24 @@ import java.util.UUID
 /**
  * [synced] playlists share edits with the paired desktop through profile sync (checkpoint 7A);
  * the playlist id is the shared playlist id. [remoteDeleted] marks one deleted elsewhere, kept
- * until the listener chooses to remove or keep it.
+ * until the listener chooses to remove or keep it. [syncServerId] is the desktop the playlist
+ * syncs with: another paired desktop never projects onto it, so switching desktops cannot empty it.
  */
 @Entity(tableName = "local_playlists", indices = [Index(value = ["nameKey"], unique = true)])
 data class LocalPlaylist(@PrimaryKey val id: String, val name: String, val nameKey: String, val createdAt: Long, val updatedAt: Long,
-    @ColumnInfo(defaultValue = "0") val synced: Boolean = false, @ColumnInfo(defaultValue = "0") val remoteDeleted: Boolean = false)
+    @ColumnInfo(defaultValue = "0") val synced: Boolean = false, @ColumnInfo(defaultValue = "0") val remoteDeleted: Boolean = false,
+    val syncServerId: String? = null) {
+    /** Whether edits sync with [serverId]; legacy rows without a server follow the paired one. */
+    fun syncsWith(serverId: String?) = synced && !remoteDeleted && serverId != null && (syncServerId == null || syncServerId == serverId)
+}
+
+/** Checkpoint 7 follow-up: remember which desktop each synced playlist belongs to (backfilled from its registers). */
+val LIBRARY_MIGRATION_14_15 = object : androidx.room.migration.Migration(14, 15) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE local_playlists ADD COLUMN syncServerId TEXT")
+        db.execSQL("UPDATE local_playlists SET syncServerId = (SELECT MIN(serverId) FROM portable_profile_registers WHERE registerKey = 'playlist_name:' || local_playlists.id) WHERE synced = 1")
+    }
+}
 
 /** [positionKey] is the shared fractional order key; null for playlists that are not synced. */
 @Entity(tableName = "local_playlist_songs", primaryKeys = ["playlistId", "songId"],
@@ -31,7 +44,9 @@ data class PlaylistWithSongs(@Embedded val playlist: LocalPlaylist,
 data class RemotePlaylist(val id: String, val name: String, val songCount: Int)
 
 data class PlaylistsState(val playlists: List<LocalPlaylist> = emptyList(), val entries: List<LocalPlaylistSong> = emptyList(),
-    val remote: List<RemotePlaylist> = emptyList(), val paired: Boolean = false) {
+    val remote: List<RemotePlaylist> = emptyList(), val paired: Boolean = false, val serverId: String? = null) {
+    /** Synced with a desktop other than the paired one: edits stay on this phone. */
+    fun otherDesktop(playlist: LocalPlaylist) = playlist.synced && !playlist.remoteDeleted && playlist.syncServerId != null && playlist.syncServerId != serverId
     fun songIds(id: String) = entries.filter { it.playlistId == id }.sortedBy { it.position }.map { it.songId }
 }
 
@@ -53,24 +68,25 @@ interface PlaylistDao {
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaylistRepository(private val db: LibraryDatabase, scope: CoroutineScope) {
     private val dao = db.playlists()
-    private val remoteRegisters: Flow<Pair<Boolean, Map<String, String>>> = JournalIdentityProvider.ownerStatus
+    private data class Remote(val paired: Boolean, val serverId: String?, val registers: Map<String, String>)
+    private val remoteRegisters: Flow<Remote> = JournalIdentityProvider.ownerStatus
         .flatMapLatest { owner ->
             val server = owner.serverId
-            if (!owner.paired || server == null) flowOf(false to emptyMap())
+            if (!owner.paired || server == null) flowOf(Remote(false, null, emptyMap()))
             else db.journal().observeProfileRegisters(server).map { rows ->
-                true to rows.filter { it.registerKey.startsWith("playlist_") }.associate { it.registerKey to it.valueJson }
+                Remote(true, server, rows.filter { it.registerKey.startsWith("playlist_") }.associate { it.registerKey to it.valueJson })
             }
-        }.catch { emit(false to emptyMap()) }
-    val state: StateFlow<PlaylistsState> = combine(dao.observe(), remoteRegisters) { rows, (paired, registers) ->
+        }.catch { emit(Remote(false, null, emptyMap())) }
+    val state: StateFlow<PlaylistsState> = combine(dao.observe(), remoteRegisters) { rows, (paired, server, registers) ->
         val local = rows.map { it.playlist.id }.toSet()
         val remote = PlaylistSyncRules.playlistIds(registers.keys).filter { it !in local }.mapNotNull { id ->
             val shared = PlaylistSyncRules.state(id, registers)
             if (shared.deleted || shared.name == null) null else RemotePlaylist(id, shared.name, shared.members.size)
         }.sortedBy { it.name.lowercase(Locale.ROOT) }
-        PlaylistsState(rows.map { it.playlist }, rows.flatMap { it.entries }, remote, paired)
+        PlaylistsState(rows.map { it.playlist }, rows.flatMap { it.entries }, remote, paired, server)
     }.stateIn(scope, SharingStarted.Eagerly, PlaylistsState())
 
-    private fun name(value: String): String = value.trim().also { require(it.isNotEmpty() && it.length <= 80) { "Use a playlist name between 1 and 80 characters." } }
+    private fun name(value: String): String = value.trim().also { require(it.isNotEmpty() && PlaylistSyncRules.nameLength(it) <= PlaylistSyncRules.NAME_LIMIT) { "Use a playlist name between 1 and 80 characters." } }
     private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try { Result.success(block()) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) { Result.failure(error) }
@@ -104,12 +120,12 @@ class PlaylistRepository(private val db: LibraryDatabase, scope: CoroutineScope)
         val title = name(value); val key = title.lowercase(Locale.ROOT)
         require(dao.named(key)?.id.let { it == null || it == id }) { "A playlist with that name already exists." }
         dao.save(playlist.copy(name = title, nameKey = key, updatedAt = System.currentTimeMillis()))
-        if (playlist.synced && !playlist.remoteDeleted && playlist.name != title) shareIdentity()?.let { emit(it, "playlist_renamed", id, title) }
+        if (playlist.name != title) shareIdentity()?.takeIf { playlist.syncsWith(it.serverId) }?.let { emit(it, "playlist_renamed", id, title) }
     } }
     /** Deleting a synced playlist also deletes it for the desktop, which keeps its own collection. */
     suspend fun delete(id: String): Result<Unit> = attempt { db.withTransaction {
         val playlist = dao.playlist(id)
-        if (playlist?.synced == true && !playlist.remoteDeleted) shareIdentity()?.let { emit(it, "playlist_deleted", id, true) }
+        shareIdentity()?.takeIf { playlist?.syncsWith(it.serverId) == true }?.let { emit(it, "playlist_deleted", id, true) }
         dao.delete(id)
     } }
     suspend fun add(id: String, songIds: List<String>): Result<Unit> = edit(id) { (it + songIds).distinct() }
@@ -122,10 +138,13 @@ class PlaylistRepository(private val db: LibraryDatabase, scope: CoroutineScope)
     /** Start sharing a phone playlist with the paired desktop. Requires a paired, profile-sync identity. */
     suspend fun share(id: String): Result<Unit> = attempt { db.withTransaction {
         val playlist = requireNotNull(dao.playlist(id)) { "Playlist no longer exists." }
-        if (playlist.synced && !playlist.remoteDeleted) return@withTransaction
         val identity = requireNotNull(shareIdentity()) { "Pair with your desktop before syncing playlists." }
+        if (playlist.syncsWith(identity.serverId)) {
+            if (playlist.syncServerId == null) dao.save(playlist.copy(syncServerId = identity.serverId))
+            return@withTransaction
+        }
         require(PlaylistSyncRules.validPlaylistId(id)) { "This playlist can't be shared." }
-        dao.save(playlist.copy(synced = true, remoteDeleted = false, updatedAt = System.currentTimeMillis()))
+        dao.save(playlist.copy(synced = true, remoteDeleted = false, syncServerId = identity.serverId, updatedAt = System.currentTimeMillis()))
         emit(identity, "playlist_renamed", id, playlist.name)
         emit(identity, "playlist_deleted", id, false)
         writeShared(identity, id, dao.entries(id).map { it.copy(positionKey = null) }, dao.songs(id))
@@ -134,7 +153,7 @@ class PlaylistRepository(private val db: LibraryDatabase, scope: CoroutineScope)
     /** Stop sharing on this phone only. Nothing is deleted on the desktop. */
     suspend fun stopSharing(id: String): Result<Unit> = attempt { db.withTransaction {
         val playlist = requireNotNull(dao.playlist(id)) { "Playlist no longer exists." }
-        dao.save(playlist.copy(synced = false, remoteDeleted = false))
+        dao.save(playlist.copy(synced = false, remoteDeleted = false, syncServerId = null))
         replace(id, dao.songs(id))
     } }
 
@@ -145,7 +164,7 @@ class PlaylistRepository(private val db: LibraryDatabase, scope: CoroutineScope)
         val shared = PlaylistSyncRules.state(id, registers(identity.serverId!!))
         val title = uniqueName(requireNotNull(shared.name) { "That playlist is no longer shared." }, id)
         val now = System.currentTimeMillis()
-        dao.save(LocalPlaylist(id, title, title.lowercase(Locale.ROOT), now, now, synced = true))
+        dao.save(LocalPlaylist(id, title, title.lowercase(Locale.ROOT), now, now, synced = true, syncServerId = identity.serverId))
         applyShared(identity.serverId)
     } }
 
@@ -154,13 +173,15 @@ class PlaylistRepository(private val db: LibraryDatabase, scope: CoroutineScope)
         val registers = registers(serverId)
         val localFor = localSongsByMember(serverId)
         for (playlist in dao.syncedPlaylists()) {
-            if (playlist.remoteDeleted) continue
+            // Another desktop's playlist, or one this server has never heard of: leave it untouched.
+            if (!playlist.syncsWith(serverId)) continue
             val shared = PlaylistSyncRules.state(playlist.id, registers)
-            if (shared.deleted) { dao.save(playlist.copy(remoteDeleted = true)); continue }
-            var next = playlist
+            if (shared.name == null && !shared.deleted) continue
+            if (shared.deleted) { dao.save(playlist.copy(remoteDeleted = true, syncServerId = serverId)); continue }
+            var next = if (playlist.syncServerId == null) playlist.copy(syncServerId = serverId) else playlist
             if (shared.name != null && shared.name != playlist.name) {
                 val title = uniqueName(shared.name, playlist.id)
-                next = playlist.copy(name = title, nameKey = title.lowercase(Locale.ROOT))
+                next = next.copy(name = title, nameKey = title.lowercase(Locale.ROOT))
             }
             val entries = shared.members.mapNotNull { (member, position) -> localFor[member]?.let { it to position } }
                 .distinctBy { it.first }
@@ -178,8 +199,12 @@ class PlaylistRepository(private val db: LibraryDatabase, scope: CoroutineScope)
         val playlist = requireNotNull(dao.playlist(id)) { "Playlist no longer exists." }
         val entries = dao.entries(id)
         val songs = change(entries.map { it.songId })
-        val identity = if (playlist.synced && !playlist.remoteDeleted) shareIdentity() else null
-        if (identity == null) replace(id, songs) else writeShared(identity, id, entries, songs)
+        val identity = shareIdentity()?.takeIf { playlist.syncsWith(it.serverId) }
+        when {
+            identity != null -> writeShared(identity, id, entries, songs)
+            playlist.synced -> keepKeys(id, entries, songs) // another desktop's playlist: keep its keys for when it returns
+            else -> replace(id, songs)
+        }
         dao.save(playlist.copy(updatedAt = System.currentTimeMillis()))
     } }
 
@@ -196,6 +221,13 @@ class PlaylistRepository(private val db: LibraryDatabase, scope: CoroutineScope)
         for (change in changes) emit(identity, "playlist_member_changed", id, change.present, change.member, change.position)
     }
 
+    /** Saves [songs] in order, keeping each surviving song's shared key so a later sync emits only real changes. */
+    private suspend fun keepKeys(id: String, old: List<LocalPlaylistSong>, songs: List<String>) {
+        val keys = old.associate { it.songId to it.positionKey }
+        dao.clearEntries(id)
+        dao.insertEntries(songs.distinct().mapIndexed { index, song -> LocalPlaylistSong(id, song, index, keys[song]) })
+    }
+
     private suspend fun replace(id: String, songIds: List<String>) {
         dao.clearEntries(id)
         dao.insertEntries(songIds.mapIndexed { index, songId -> LocalPlaylistSong(id, songId, index) })
@@ -204,7 +236,7 @@ class PlaylistRepository(private val db: LibraryDatabase, scope: CoroutineScope)
     private suspend fun uniqueName(base: String, id: String): String {
         var title = base; var suffix = 2
         while (dao.named(title.lowercase(Locale.ROOT))?.id.let { it != null && it != id })
-            title = "${base.take(PlaylistSyncRules.NAME_LIMIT - 5)} (${suffix++})"
+            title = "${PlaylistSyncRules.takeName(base, PlaylistSyncRules.NAME_LIMIT - 5).trimEnd()} (${suffix++})"
         return title
     }
 

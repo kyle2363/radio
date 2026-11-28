@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { ArrowLeft, Trash2, Search, Edit3, Check, X, Smartphone } from "lucide-react";
 import * as api from "../api";
-import { completionPercent, songSearchParams } from "./collectionDetailHelpers";
+import { completionPercent, reshareConflictText, songSearchParams } from "./collectionDetailHelpers";
 
 export default function CollectionDetail({ collection, onBack, addToast }) {
   const [songs, setSongs] = useState([]);
@@ -175,7 +175,7 @@ export default function CollectionDetail({ collection, onBack, addToast }) {
           </button>
         )}
         <div style={{ flex: 1 }} />
-        <button onClick={toggleSync} disabled={syncBusy} aria-pressed={synced}
+        <button onClick={() => toggleSync()} disabled={syncBusy} aria-pressed={synced}
           title={synced ? "Stop syncing with your phone (it keeps its copy)" : "Sync this collection with your paired phone"}
           style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, padding: "2px 8px", borderRadius: 4, cursor: "pointer",
             background: synced ? "var(--accent-muted)" : "var(--bg-elevated)", border: "1px solid var(--border)",
@@ -184,6 +184,19 @@ export default function CollectionDetail({ collection, onBack, addToast }) {
         </button>
         <span style={{ fontSize: 10, color: "var(--text-muted)", padding: "2px 6px", borderRadius: 3, background: "var(--bg-elevated)" }}>{songs.length} song{songs.length !== 1 ? "s" : ""}</span>
       </div>
+
+      {syncConflict && (
+        <div role="alertdialog" aria-label="Choose which playlist copy to keep"
+          style={{ marginBottom: 10, padding: "8px 10px", borderRadius: 6, background: "var(--bg-elevated)", border: "1px solid var(--border)", fontSize: 11 }}>
+          <div style={{ marginBottom: 6, color: "var(--text-primary)" }}>{reshareConflictText(syncConflict)}</div>
+          <div style={{ display: "flex", gap: 6 }}>
+            <button className="ui-btn" disabled={syncBusy} onClick={() => toggleSync("desktop")}>Keep desktop copy</button>
+            <button className="ui-btn" disabled={syncBusy || syncConflict.phone?.deleted} onClick={() => toggleSync("phone")}
+              title={syncConflict.phone?.deleted ? "The phone deleted this playlist" : undefined}>Keep phone copy</button>
+            <button className="ui-btn" disabled={syncBusy} onClick={() => setSyncConflict(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
 
       {showAdd && (
         <div style={{ marginBottom: 10, padding: "8px 10px", borderRadius: 6, background: "var(--bg-elevated)", border: "1px solid var(--border)" }}>

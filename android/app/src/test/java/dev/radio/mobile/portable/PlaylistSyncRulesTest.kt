@@ -32,6 +32,51 @@ class PlaylistSyncRulesTest {
         assertTrue(keys.all(PlaylistSyncRules::validKey))
     }
 
+    private fun goldenText() = listOf("../../backend/tests/fixtures/playlist_golden.json", "../backend/tests/fixtures/playlist_golden.json")
+        .map(::File).first { it.exists() }.readText()
+    private fun strings(list: String) = Regex(""""([^"]*)"""").findAll(list).map { it.groupValues[1] }.toList()
+
+    @Test fun keysBetweenAndRepositionMatchServerGolden() {
+        val text = goldenText()
+        val between = Regex("""\{"a":\s*(null|"[0-9a-z]*"),\s*"b":\s*(null|"[0-9a-z]*"),\s*"n":\s*(\d+),\s*"keys":\s*\[([^\]]*)\]\}""")
+        val betweenCases = between.findAll(text).toList().also { assertTrue("keys_between cases missing", it.size >= 5) }
+        for (case in betweenCases) {
+            val (a, b, n, keys) = case.destructured
+            val value = { token: String -> if (token == "null") null else token.trim('"') }
+            assertEquals(case.value, strings(keys), PlaylistSyncRules.keysBetween(value(a), value(b), n.toInt()))
+        }
+        val reposition = Regex("""\{"desired":\s*\[([^\]]*)\],\s*"current":\s*\{([^}]*)\},\s*"keys":\s*\[([^\]]*)\]\}""")
+        val repositionCases = reposition.findAll(text).toList().also { assertTrue("reposition cases missing", it.size >= 2) }
+        for (case in repositionCases) {
+            val (desiredText, currentText, keys) = case.destructured
+            val current = strings(currentText).chunked(2).associate { (member, key) -> member to key }
+            val desired = strings(desiredText)
+            val result = PlaylistSyncRules.reposition(desired, current)
+            assertEquals(case.value, strings(keys), desired.map(result::getValue))
+        }
+    }
+
+    @Test fun largePlaylistsKeepShortValidKeys() {
+        val first = PlaylistSyncRules.changes(emptyMap(), (1..5000).map(Int::toString))
+        assertEquals(5000, first.size)
+        assertTrue(first.all { PlaylistSyncRules.validKey(it.position) && it.position.length <= 4 })
+        var current = emptyMap<String, String>(); val order = mutableListOf<String>()
+        repeat(1500) { i ->
+            order += "local:$i"
+            current = PlaylistSyncRules.reposition(order, current)
+            val keys = order.map(current::getValue)
+            assertEquals(keys.sorted(), keys); assertEquals(keys.size, keys.toSet().size)
+            assertTrue(keys.all(PlaylistSyncRules::validKey))
+        }
+    }
+
+    @Test fun nameLimitCountsCodePoints() {
+        val note = String(Character.toChars(0x1F3B5))
+        assertTrue(PlaylistSyncRules.validName(note.repeat(80)))
+        assertFalse(PlaylistSyncRules.validName(note.repeat(81)))
+        assertEquals(note.repeat(3), PlaylistSyncRules.takeName(note.repeat(5), 3))
+    }
+
     @Test fun invalidKeysAreRejected() {
         for (bad in listOf("", "A", "g0", "a-b", "z".repeat(65))) assertFalse(bad, PlaylistSyncRules.validKey(bad))
     }

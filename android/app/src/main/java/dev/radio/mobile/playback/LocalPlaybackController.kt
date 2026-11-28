@@ -426,6 +426,8 @@ class LocalPlaybackController(
                     beginAttempt(player.getMediaItemAt(target).mediaId, PlayTrigger.AUTO_ADVANCE)
                     player.seekTo(target, 0)
                     if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                    // "Slow it down" is a request to hear the opener now, even from a paused station.
+                    if (!player.playWhenReady) player.play()
                 }
             }
             fadeGain = 1f; applyVolume()
