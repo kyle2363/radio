@@ -54,8 +54,9 @@ GitHub Free requires a public repository for Pages. If the app repository must
 remain private on a free account, publish these demo files from a separate public
 repository instead. Do not change repository visibility just to preview the demo.
 
-The deployment artifact contains only `index.html`, `styles.css`, `app.js`,
-`model.mjs`, and `.nojekyll`. No backend, credentials, real music, database, tests,
-or project documentation is included. All asset paths are relative for project
+The deployment artifact contains only the files copied by the **Stage public site
+only** step in [`demo-pages.yml`](../.github/workflows/demo-pages.yml), plus
+`.nojekyll`. No backend, credentials, real music, database, tests, or project
+documentation is included. All asset paths are relative for project
 site compatibility. This workflow owns the repository's Pages site; check for an
 existing Pages site before enabling it.

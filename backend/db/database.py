@@ -1592,8 +1592,8 @@ def calculate_recovery_score(song_id):
         complete = row["complete_count"]
         skip = row["skip_count"]
         plays = row["play_count"]
-        energy = row["energy"] or 0.5
-        valence = row["valence"] or 0.5
+        energy = 0.5 if row["energy"] is None else row["energy"]
+        valence = 0.5 if row["valence"] is None else row["valence"]
         user_energy = row["user_energy"]
         user_count = row["user_energy_count"] or 0
         effective_energy = round(0.7 * energy + 0.3 * user_energy, 4) if user_count > 0 and user_energy is not None else energy
@@ -1975,7 +1975,7 @@ def get_effective_energy(song_id):
         ).fetchone()
         if not row:
             return 0.5
-        base = row["energy"] or 0.5
+        base = 0.5 if row["energy"] is None else row["energy"]
         n = row["user_energy_count"] or 0
         if n == 0 or row["user_energy"] is None:
             return base
@@ -2000,7 +2000,7 @@ def get_effective_energy_batch(song_ids):
         ).fetchall()
         result = {}
         for r in rows:
-            base = r["energy"] or 0.5
+            base = 0.5 if r["energy"] is None else r["energy"]
             n = r["user_energy_count"] or 0
             if n == 0 or r["user_energy"] is None:
                 result[r["id"]] = base

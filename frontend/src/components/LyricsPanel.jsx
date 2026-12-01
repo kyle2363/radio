@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import * as api from "../api";
-import { buildLyricsLines } from '../content/lyrics.js';
+import { buildLyricsLines, loadLyricsTiming } from '../content/lyrics.js';
 
 function LyricsPanel({ song, positionMs = 0, durationMs = 0, isPlaying = false }) {
   const [karaokeMode, setKaraokeMode] = useState(true);
@@ -8,7 +8,6 @@ function LyricsPanel({ song, positionMs = 0, durationMs = 0, isPlaying = false }
   const [loading, setLoading] = useState(false);
   const scrollerRef = useRef(null);
   const activeLineRef = useRef(null);
-  const prevSongIdRef = useRef(null);
 
   // Local position interpolation for smooth 60fps lyrics sync
   const [interpolatedPos, setInterpolatedPos] = useState(0);
@@ -42,22 +41,13 @@ function LyricsPanel({ song, positionMs = 0, durationMs = 0, isPlaying = false }
   useEffect(() => {
     if (!song?.id) {
       setTimedLines(null);
+      setLoading(false);
       return;
     }
-    if (song.id === prevSongIdRef.current) return;
-    prevSongIdRef.current = song.id;
-
-    setLoading(true);
-    api.fetchLyricsTiming(song.id).then((data) => {
-      if (data?.lines && data.lines.length > 0) {
-        setTimedLines(data.lines);
-      } else {
-        setTimedLines(null);
-      }
-    }).catch(() => {
-      setTimedLines(null);
-    }).finally(() => {
-      setLoading(false);
+    // Cleanup on the next song cancels this request, so a skipped song's late reply can't replace these lines.
+    return loadLyricsTiming(api.fetchLyricsTiming, song.id, ({ lines, loading: isLoading }) => {
+      setTimedLines(lines);
+      setLoading(isLoading);
     });
   }, [song?.id]);
 

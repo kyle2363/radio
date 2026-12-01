@@ -27,10 +27,11 @@ Start with [the repository README](../README.md) for setup and the application m
 | [ANDROID_LYRICS_PLAN.md](ANDROID_LYRICS_PLAN.md) | Checkpoint 5: plain lyrics sheet, prepared read-only contract, offline cache and acceptance (merged; phone acceptance pending) |
 | [CHECKPOINT_7_PLAN.md](CHECKPOINT_7_PLAN.md) | Checkpoint 7: playlist sync and sync on open |
 | [CHECKPOINT_8_PLAN.md](CHECKPOINT_8_PLAN.md) | Checkpoints 8–11: listening context and stats, personal feel, polish, daily use |
-| [CONNECTED_TALK_PLAN.md](CONNECTED_TALK_PLAN.md) | Checkpoint 13 connected talk: desktop DJ announcements and talk show in the phone's connected Radio (planned) |
+| [CONNECTED_TALK_PLAN.md](CONNECTED_TALK_PLAN.md) | Checkpoint 13 connected talk: desktop DJ announcements and talk show in the phone's Radio (merged; phone acceptance pending) |
+| [SLOWED_RADIO_PLAN.md](SLOWED_RADIO_PLAN.md) | Checkpoint 14 Slowed Radio: phone speed/pitch and reverb, effects guests, line bank, sets and runs (merged; phone acceptance pending) |
 | [ZONOS3_TTS_TRIAL.md](ZONOS3_TTS_TRIAL.md) | ZONOS3-Mini speech engine trial: GGUF server setup, voices, steering and comparison steps |
 
-Checkpoints through 5 are merged into `main`; checkpoint 4.2 was phone-accepted November 11, 2026, and checkpoint 5 phone acceptance is pending. Plans are not authorization to begin another checkpoint.
+Checkpoints through 14 are merged into `main` (November 27, 2026). Checkpoint 6 and 9A–9C are phone-accepted; checkpoints 7, 8C, 10–11, 13 and 14 await phone acceptance. Per-checkpoint status lives in [ANDROID_APP_PLAN.md](ANDROID_APP_PLAN.md). Plans are not authorization to begin another checkpoint.
 
 ## Technical contracts
 

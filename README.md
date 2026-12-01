@@ -22,7 +22,9 @@ The setup commands below are for Windows PowerShell and build/run the apps from 
 
 Android includes offline Radio, manual profile sync, secure remote connections, automatic desktop address discovery and optional Desktop picks. Radio has an ON AIR station view, mood and exploration controls, Vibe lock, New mix and Not for me with Undo.
 
-This branch adds plain Android lyrics for matched local songs, with a private offline cache; phone acceptance is pending. Statistics, synchronized lyrics, speech, crossfade, downloads and automatic profile sync remain future work. Phone playback uses music already stored on the device.
+It also has plain lyrics for matched local songs with a private offline cache, listening stats and Wrapped-style cards, crossfade, personal feels and feel stations, playlist sync and sync on open (foreground only), desktop-voiced DJ talk in Radio, and Slowed Radio (tape-style speed, pitch and reverb sets introduced by a desktop-voiced guest). Playlist sync, sync on open, connected talk and Slowed Radio still await physical-phone acceptance; see the [checkpoint log](docs/ANDROID_APP_PLAN.md).
+
+Synchronized lyrics on the phone, on-phone speech, downloads, background sync and direct LAN hosting remain future work. Phone playback uses music already stored on the device; speech is always generated on the desktop.
 
 ## Android
 
@@ -37,6 +39,9 @@ This branch adds plain Android lyrics for matched local songs, with a private of
 - Ocean Blue / Deep Teal palettes, light/dark appearance and optional Now Playing backdrop.
 - Optional USB pairing, catalog import/content matching, manual profile sync, secure remote hosting and address discovery.
 - Optional Desktop picks and phone-only connected tuning; local playback continues independently.
+- Plain lyrics, listening stats, crossfade, personal feels and feel stations.
+- Playlist sync and foreground sync on open with a paired desktop.
+- Desktop-voiced DJ announcements and talk in Radio, and Slowed Radio sets; the phone never runs speech synthesis.
 
 ### Build and install
 
@@ -199,4 +204,4 @@ Start with the [documentation index](docs/README.md). Key guides include [archit
 
 `main` is the integration branch. Repository workflow and implementation constraints are in [AGENTS.md](AGENTS.md).
 
-Checkpoint history: `main` includes Android checkpoints through 5; checkpoint 5 plain lyrics was merged November 14, 2026, with phone acceptance pending. The [checkpoint log](docs/ANDROID_APP_PLAN.md), [redesign plan](docs/RADIO_REDESIGN_PLAN.md) and [lyrics plan](docs/ANDROID_LYRICS_PLAN.md) contain verification evidence.
+Checkpoint history: `main` includes Android checkpoints through 14 (Slowed Radio), merged November 27, 2026. Checkpoints 7, 8C, 10–11, 13 and 14 await physical-phone acceptance. The [checkpoint log](docs/ANDROID_APP_PLAN.md) and the per-checkpoint plans in the [documentation index](docs/README.md) contain verification evidence.

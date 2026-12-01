@@ -92,3 +92,53 @@ def test_get_top_anchors_falls_back_to_library():
         assert "id" in a
         assert "artist" in a
         assert "title" in a
+
+
+def _set_song_fields(song_id, **fields):
+    conn = database.get_connection()
+    try:
+        assignments = ", ".join(f"{name} = ?" for name in fields)
+        conn.execute(f"UPDATE songs SET {assignments} WHERE id = ?", (*fields.values(), song_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+@pytest.fixture
+def restored_song_1():
+    song = database.get_song(1)
+    if not song:
+        pytest.skip("No song 1 in DB")
+    keys = ("energy", "valence", "user_energy", "user_energy_count", "complete_count", "skip_count", "play_count", "recovery_score")
+    original = {key: song[key] for key in keys}
+    yield song
+    _set_song_fields(1, **original)
+
+
+def test_measured_zero_energy_is_not_replaced_by_default(restored_song_1):
+    """A measured 0.0 is the calmest song, not a missing value."""
+    _set_song_fields(1, energy=0.0, user_energy=None, user_energy_count=0)
+    assert database.get_effective_energy(1) == 0.0
+    assert database.get_effective_energy_batch([1])[1] == 0.0
+
+
+def test_user_calibrated_zero_blends_with_zero_base(restored_song_1):
+    _set_song_fields(1, energy=0.0, user_energy=0.0, user_energy_count=1)
+    assert database.get_effective_energy(1) == 0.0
+    assert database.get_effective_energy_batch([1])[1] == database.get_effective_energy(1)
+
+
+def test_missing_energy_still_defaults_to_medium(restored_song_1):
+    _set_song_fields(1, energy=None, user_energy=None, user_energy_count=0)
+    assert database.get_effective_energy(1) == 0.5
+    assert database.get_effective_energy_batch([1])[1] == 0.5
+
+
+def test_recovery_score_keeps_measured_zero_energy_and_valence(restored_song_1):
+    _set_song_fields(1, energy=0.0, valence=1.0, user_energy=None, user_energy_count=0, complete_count=0, skip_count=0, play_count=0)
+    # behavioral 0.5 (no plays); prior = (1 - 0.0) * 1.0
+    assert database.calculate_recovery_score(1) == pytest.approx(0.7 * 0.5 + 0.3 * 1.0)
+    _set_song_fields(1, energy=0.0, valence=0.0)
+    assert database.calculate_recovery_score(1) == pytest.approx(0.7 * 0.5)
+    _set_song_fields(1, energy=None, valence=None)
+    assert database.calculate_recovery_score(1) == pytest.approx(0.7 * 0.5 + 0.3 * 0.25)

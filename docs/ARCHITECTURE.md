@@ -1,6 +1,6 @@
 # Radio architecture
 
-Current repository map, November 4, 2026. Android through accepted checkpoint 3B is merged into `main`. This describes implemented boundaries; acceptance status belongs in [the Android checkpoint log](ANDROID_APP_PLAN.md) and [testing guide](TESTING.md).
+Current repository map, December 1, 2026. Android checkpoints through 14 (Slowed Radio) are merged into `main`. This describes implemented boundaries; acceptance status belongs in [the Android checkpoint log](ANDROID_APP_PLAN.md) and [testing guide](TESTING.md).
 
 ## Three application surfaces
 
