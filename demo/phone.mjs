@@ -25,13 +25,13 @@ const load = (key, fallback) => { try { return localStorage.getItem(key) || fall
 const save = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
 
 export function mountPhone(root, api) {
-  const ui = { tab: 'radio', sheet: false, sheetQueue: false, slowMenu: false, query: '', sort: 'title', palette: load('demo-phone-palette', 'ocean'),
+  const ui = { tab: 'radio', onAir: true, sheet: false, sheetQueue: false, slowMenu: false, query: '', sort: 'title', palette: load('demo-phone-palette', 'ocean'),
     theme: load('demo-phone-theme', 'dark'), normalize: false, sleepUntil: 0, sleepTimer: null, lastKey: '' };
   root.innerHTML = `
     <div class="phone" data-palette="${ui.palette}" data-theme="${ui.theme}">
       <div class="p-status" aria-hidden="true"><span>9:41</span><span class="p-status-icons"><i></i><i></i><i></i></span></div>
       <div class="p-screen">
-        <header class="p-top"><h2 id="p-title">Radio</h2><span class="p-demo">Preview</span></header>
+        <header class="p-top"><h2 id="p-title">Radio</h2></header>
         <div class="p-search" hidden><label class="sr-only" for="p-query">Search your library</label>${icon('search')}<input id="p-query" type="search" placeholder="Search songs and artists" autocomplete="off"></div>
         <div class="p-body" id="p-body" role="tabpanel" aria-labelledby="p-tab-radio"></div>
         <div class="p-mini">
@@ -60,14 +60,26 @@ export function mountPhone(root, api) {
     const track = currentTrack(state); const index = state.queue.findIndex(t => t.id === state.currentId);
     const upcoming = [...state.queue.slice(index + 1), ...state.queue.slice(0, index)].slice(0, 3);
     const slowed = SLOWED_PRESETS.find(p => p.id === state.slowed);
+    if (!ui.onAir) return `
+      <article class="p-station">
+        <div class="p-station-caption">OFF AIR</div>
+        <div class="p-station-song">Start a station</div>
+        <p>Radio picks from your music and keeps the queue going as it plays.</p>
+        <button type="button" class="p-btn p-btn-wide" data-act="start-station">${icon('play')}Pick for me</button>
+      </article>`;
     return `
       <article class="p-station" style="--mood:${MOOD_COLORS[state.mood]}">
-        <div class="p-station-top"><span class="p-station-dot"></span><span>${MOOD_NAMES[state.mood]} station</span>${state.vibeLocked ? '<span class="p-chip p-chip-lock">' + icon('lock') + 'Vibe locked</span>' : ''}</div>
-        <div class="p-station-song">${esc(track.title)}</div><div class="p-station-artist">${esc(track.artist)} · ${esc(track.note)}</div>
+        <div class="p-station-top"><span class="p-air-pill">On air</span><span class="p-station-dot"></span>${MOOD_NAMES[state.mood]} station</div>
+        <button type="button" class="p-current" data-act="open-sheet">
+          <span class="p-music-tile" aria-hidden="true">♫</span>
+          <span><span class="p-station-song">${esc(track.title)}</span><span class="p-station-artist">Local music · <span class="p-station-clock"></span> / ${fmt(track.duration)}</span></span>
+        </button>
+        <div class="p-station-progress" aria-hidden="true"><span></span></div>
+        <div class="p-station-caption">Station picked for you</div>
         <div class="p-station-actions">
-          <button type="button" class="p-btn" data-act="end">${icon('stop')}End</button>
+          <button type="button" class="p-btn" data-act="vibe" aria-pressed="${state.vibeLocked}">${icon('lock')}${state.vibeLocked ? 'Release' : 'Vibe lock'}</button>
           <button type="button" class="p-btn" data-act="new-mix">${icon('mix')}New mix</button>
-          <button type="button" class="p-btn" data-act="not-for-me">${icon('thumbDown')}Not for me</button>
+          <button type="button" class="p-btn" data-act="end">${icon('stop')}End</button>
         </div>
         ${slowed ? `<div class="p-slowed-run"><div><strong>${slowed.label} set</strong><span>${slowed.note}</span></div><button type="button" class="p-btn" data-act="back-to-normal">Back to normal</button></div>`
           : `<div class="p-slow"><button type="button" class="p-btn p-btn-wide" data-act="slow-menu" aria-expanded="${ui.slowMenu}">${icon('slow')}Slow it down</button>
@@ -75,7 +87,7 @@ export function mountPhone(root, api) {
       </article>
       <div class="p-section-label">Mood</div>
       <div class="p-moods" role="group" aria-label="Station mood">${MOODS.map(mood => `<button type="button" class="p-mood" data-mood="${mood}" aria-pressed="${state.mood === mood}" style="--mood:${MOOD_COLORS[mood]}" ${state.vibeLocked && state.mood !== mood ? 'disabled' : ''}><span></span>${MOOD_NAMES[mood]}</button>`).join('')}</div>
-      <button type="button" class="p-btn p-btn-wide" data-act="vibe" aria-pressed="${state.vibeLocked}">${icon('lock')}${state.vibeLocked ? 'Unlock vibe' : "Lock to this song's vibe"}</button>
+      <button type="button" class="p-btn p-btn-wide" data-act="not-for-me">${icon('thumbDown')}Not for me</button>
       <div class="p-section-label">Up next</div>
       <ol class="p-list">${upcoming.map(t => rowHtml(t, false)).join('')}</ol>
       <p class="p-foot">${playing ? 'Playing on this phone, no server needed.' : 'Paused. Radio plays your own music offline.'}</p>`;
@@ -129,7 +141,7 @@ export function mountPhone(root, api) {
     phone.dataset.palette = ui.palette; phone.dataset.theme = ui.theme;
     phone.style.setProperty('--mood', MOOD_COLORS[state.mood]);
     // Panels re-render only when what they show changes, so focus and the search caret survive the clock.
-    const key = JSON.stringify([ui.tab, ui.slowMenu, ui.query, ui.sort, ui.palette, ui.theme, ui.normalize, ui.sleepUntil, playing, state, ui.tab === 'settings' && Math.floor(Date.now() / 60000)]);
+    const key = JSON.stringify([ui.tab, ui.onAir, ui.slowMenu, ui.query, ui.sort, ui.palette, ui.theme, ui.normalize, ui.sleepUntil, playing, state, ui.tab === 'settings' && Math.floor(Date.now() / 60000)]);
     if (key !== ui.lastKey) {
       ui.lastKey = key;
       const focusedAct = root.ownerDocument.activeElement?.closest?.('#p-body [data-act],#p-body [data-mood],#p-body [data-sort],#p-body [data-play],#p-body [data-palette],#p-body [data-theme],#p-body [data-sleep],#p-body [data-slow]');
@@ -140,10 +152,14 @@ export function mountPhone(root, api) {
       $('.p-search').hidden = ui.tab !== 'library';
       body.setAttribute('aria-labelledby', `p-tab-${ui.tab}`);
       root.querySelectorAll('[data-tab]').forEach(tab => { tab.setAttribute('aria-selected', String(tab.dataset.tab === ui.tab)); tab.tabIndex = tab.dataset.tab === ui.tab ? 0 : -1; });
-      $('.p-mini-title').textContent = track.title; $('.p-mini-artist').textContent = track.artist;
+      $('.p-mini-title').textContent = track.title; $('.p-mini-artist').textContent = ui.onAir ? 'On air · ' + (state.vibeLocked ? 'Vibe locked' : MOOD_NAMES[state.mood]) : track.artist;
       $('.p-mini-art').style.background = track.color;
       $('.p-mini-play').innerHTML = icon(playing ? 'pause' : 'play'); $('.p-mini-play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
       if (!sheet.hidden) sheetContent(state, playing);
+    }
+    if (ui.tab === 'radio' && ui.onAir) {
+      $('.p-station-clock').textContent = fmt(position);
+      $('.p-station-progress span').style.width = `${Math.min(100, position / track.duration * 100)}%`;
     }
     $('.p-mini-progress span').style.width = `${Math.min(100, position / track.duration * 100)}%`;
     seek.max = track.duration; if (root.ownerDocument.activeElement !== seek) seek.value = position;
@@ -171,7 +187,8 @@ export function mountPhone(root, api) {
     if (act === 'open-sheet') return openSheet(true);
     if (act === 'close-sheet') return openSheet(false);
     if (act === 'sheet-queue') { ui.sheetQueue = !ui.sheetQueue; ui.lastKey = ''; return render(); }
-    if (act === 'end') { api.play(false); api.notify('Station ended. Your queue stays put.'); return; }
+    if (act === 'start-station') { ui.onAir = true; api.newMix(); api.play(true); return; }
+    if (act === 'end') { ui.onAir = false; ui.slowMenu = false; api.play(false); api.notify('Station ended. Your queue stays put.'); return; }
     if (act === 'new-mix') return api.newMix();
     if (act === 'not-for-me') return api.notForMe();
     if (act === 'replay') return api.replay();

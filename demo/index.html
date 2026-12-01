@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#060e1c">
   <meta name="description" content="A buildless preview of AI Radio Station: the desktop radio and the Android app."><title>Radio — AI Radio Station</title>
-  <link rel="stylesheet" href="./styles.css?v=4"><link rel="stylesheet" href="./phone.css?v=1"><script type="module" src="./app.js?v=3"></script>
+  <link rel="stylesheet" href="./styles.css?v=5"><link rel="stylesheet" href="./phone.css?v=2"><script type="module" src="./app.js?v=4"></script>
 </head>
 <body>
   <a class="skip-link" href="#player">Skip to player</a>
@@ -18,25 +18,20 @@
         <div class="seek-row"><span id="elapsed">0:00</span><label class="sr-only" for="seek">Seek through track</label><input id="seek" type="range" min="0" max="228" value="0" step="1" aria-valuetext="0:00 of 3:48"><span id="duration">3:48</span></div>
         <div class="controls"><button id="replay-button" class="ctrl-btn ctrl-ter" aria-label="Replay track" title="Replay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></button><button id="play-button" class="ctrl-btn ctrl-main" aria-label="Play synthesized demo audio"><svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 8-13 8z"/></svg></button><button id="next-button" class="ctrl-btn ctrl-sec" aria-label="Next track" title="Next song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l11-7z"/><path d="M19 5v14"/></svg></button><button id="like-button" class="ctrl-btn ctrl-ter heart" aria-label="Like Glass Tide" aria-pressed="false" title="Like"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.7c0 4.4-8.8 10.1-8.8 10.1S3.2 13.1 3.2 8.7A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.5Z"/></svg></button><button id="lock-button" class="ctrl-btn ctrl-ter lock" aria-label="Lock vibe" aria-pressed="false" title="Lock to this song's vibe"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button></div>
       </section>
+      <div class="radio-dock">
+        <form class="dj-command" id="dj-command">
+          <label for="dj-input">Ask the DJ</label>
+          <input id="dj-input" placeholder="Try a mood or “new mix”" autocomplete="off" required>
+          <button type="submit" aria-label="Send command">↵</button>
+        </form>
       <section class="controls-block"><div class="section-label"><span>MOOD</span><span class="section-hint" id="lock-hint">Choose a station mood</span></div><div class="mood-seg" role="group" aria-label="Choose mood"><button class="mood-opt" data-mood="neutral" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7a5 5 0 1 0 5 5"/></svg><span>Neutral</span></button><button class="mood-opt active" data-mood="chill" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg><span>Chill</span></button><button class="mood-opt" data-mood="energetic" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-3 8h7l-6 12 2-9H6z"/></svg><span>Energy</span></button><button class="mood-opt" data-mood="focus" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><span>Focus</span></button><button class="mood-opt" data-mood="melancholy" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14c3-7 6 3 9-4s6 3 9-4"/><path d="M3 20c3-7 6 3 9-4s6 3 9-4"/></svg><span>Melancholy</span></button><button class="mood-opt" data-mood="discovery" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M11 7v8m-4-4h8"/></svg><span>Discovery</span></button></div></section>
-      <section class="controls-block mix-block"><div class="section-label"><span>STATION</span><span class="section-hint" id="station-label">CHILL / LOW KEY</span></div><button id="new-mix" class="new-mix"><span>↻</span> Build a new mix <span class="mix-key">DEMO</span></button></section>
+
       <section class="controls-block volume-tuning"><label class="range-label" for="volume-wide"><span>VOLUME</span><span id="volume-value">35%</span></label><input class="volume-wide" id="volume-wide" type="range" min="0" max="100" value="35" aria-label="Volume"><div class="range-divider"></div><div class="range-label"><span>EXPLORATION · SAMPLE</span><span>30%</span></div><div class="static-range" aria-hidden="true"><span></span></div></section>
+      </div>
     </section>
-    <aside class="right-rail" aria-label="Queue and station context"><section class="queue-section"><div class="rail-heading"><span>UP NEXT</span><span id="queue-count">03</span></div><ol id="queue-list" class="queue-list"></ol><p class="queue-caption">A snapshot of this demo station.</p></section><section class="context-section"><span class="badge b-teal" id="context-mood">chill</span><span class="badge b-blue">mood listener</span><span class="badge b-dim" id="context-cluster">C07</span><span class="badge b-dim" id="context-energy">→ energy</span></section><section class="demo-note"><strong>Demo preview</strong><p>Fictional tracks and gentle synthesized tones. No live AI or personal library is connected.</p></section></aside>
+    <aside class="right-rail" aria-label="Queue and station context"><section class="queue-section"><div class="rail-heading"><span>UP NEXT</span><span id="queue-count">03</span><button id="new-mix" class="queue-refresh" title="Build a new mix" aria-label="Build a new mix">↻</button></div><ol id="queue-list" class="queue-list"></ol><p class="queue-caption">A snapshot of this demo station.</p></section><section class="prior-section"><div class="rail-heading">PRIOR SONGS</div><ul id="prior-list"><li>No songs played yet.</li></ul></section><section class="context-section"><span class="badge b-teal" id="context-mood">chill</span><span class="badge b-blue">mood listener</span><span class="badge b-dim" id="context-cluster">C07</span><span class="badge b-dim" id="context-energy">→ energy</span></section></aside>
   </main>
   <main id="phone-view" class="phone-view" aria-label="Android app preview" hidden>
-    <div class="phone-intro">
-      <span class="phone-kicker">ANDROID APP</span>
-      <h1>Your music, on the phone, offline</h1>
-      <p>The Android app plays the music already on your phone. Radio learns from what you like and skip without a server, and pairing with the desktop adds matched songs, synced likes and playlists, and desktop voices.</p>
-      <ul>
-        <li><strong>Radio</strong> picks a mood, builds a mix, and takes <em>Not for me</em> as a hint.</li>
-        <li><strong>Slow it down</strong> plays the next songs slower and lower. Try it here; the tones drop.</li>
-        <li><strong>Library</strong> plays from a snapshot, so searching or sorting later won't reorder what's playing.</li>
-        <li><strong>Settings</strong> covers palettes, normalization and the sleep timer.</li>
-      </ul>
-      <p class="phone-fine">Same fictional station as the desktop view. This is an illustration of the app, not the app itself.</p>
-    </div>
     <div id="phone-root" class="phone-root"></div>
   </main>
   <section class="project-info"><p>AI Radio Station</p><span>Desktop recommendations with shared listening context. Native Android playback and offline Radio.</span><a href="https://github.com/kyle2363/radio#readme" target="_blank" rel="noreferrer">Project and setup guide ↗</a></section>

@@ -15,3 +15,40 @@
 
 .range-label{gap:12px}
 @media(max-width:480px){.mood-opt{flex:1 1 calc(33.333% - 8px);min-width:0}.volume-tuning{column-gap:10px}.range-label{gap:8px;font-size:8px}}
+
+/* Electron reserves the lower left panel for station controls. */
+.main-column { padding: 0; }
+.now-playing { margin: 12px 12px 0; }
+.transport-panel { margin: 0 12px; }
+.radio-dock {
+  margin-top: auto;
+  display: grid;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-sunken);
+}
+.radio-dock .controls-block { padding: 0; }
+.radio-dock .volume-tuning {
+  grid-template-columns: auto minmax(36px, 1fr) 1px auto minmax(36px, 1fr);
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--bg-surface);
+  border: 0;
+}
+.volume-tuning .range-divider { grid-column: auto; width: 1px; height: 16px; margin: 0; }
+.prior-section { padding: 10px; border-top: 1px solid var(--border-subtle); }
+.prior-section ul { list-style: none; padding: 0; margin: 0; color: var(--text-secondary); font-size: 12px; }
+.prior-section li + li { border-top: 1px solid var(--border-subtle); margin-top: 4px; padding-top: 4px; }
+@media (max-width: 600px) {
+  .radio-dock { padding: 12px 8px; }
+  .radio-dock .volume-tuning { grid-template-columns: auto 1fr; }
+  .volume-tuning .range-divider { display: none; }
+}
+
+.dj-command { display: flex; align-items: center; gap: 10px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); }
+.dj-command label { font-size: 12px; color: var(--text-secondary); }
+.dj-command input { flex: 1; min-width: 0; padding: 5px; background: transparent; border: 0; color: var(--text-primary); }
+.dj-command button, .queue-refresh { border: 0; background: transparent; color: var(--accent); cursor: pointer; }
+.rail-heading { align-items: center; gap: 6px; }
+#queue-count { margin-left: auto; color: var(--text-muted); }

@@ -1,9 +1,8 @@
 import { MOODS, createStation, setMood, nextTrack, toggleLike, toggleVibeLock, newMix, currentTrack, playFrom, notForMe, setSlowed, slowedRate, SLOWED_PRESETS } from './model.mjs';
 import { resumeAudio } from './audio.mjs';
-import { mountPhone } from './phone.mjs';
+import { mountPhone } from './phone.mjs?v=2';
 
 const $ = selector => document.querySelector(selector);
-const moodLabels = { neutral: 'NEUTRAL', chill: 'CHILL / LOW KEY', energetic: 'ENERGY / LIFTED', focus: 'FOCUS', melancholy: 'MELANCHOLY', discovery: 'DISCOVERY' };
 const queueSlots = [
   { name: 'exploit', color: '#2dd4a0', bg: '#0a2418', reason: 'A familiar thread from this station.' },
   { name: 'explore', color: '#5eadf5', bg: '#09142a', reason: 'A nearby sound to keep things moving.' },
@@ -26,6 +25,8 @@ let vizTick = 0;
 let vizFrame = 0;
 let phone = null;
 let startToken = 0;
+let lastPlayed = null;
+const priorSongs = [];
 
 function fmt(seconds) { return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`; }
 function currentIndex() { return state.queue.findIndex(track => track.id === state.currentId); }
@@ -54,11 +55,24 @@ function drawWave() {
 }
 function render() {
   const track = currentTrack(state); const liked = state.likedIds.includes(track.id);
+  if (playing && track.id !== lastPlayed?.id) {
+    if (lastPlayed) {
+      priorSongs.unshift(lastPlayed);
+      priorSongs.length = Math.min(priorSongs.length, 5);
+      $('#prior-list').replaceChildren(...priorSongs.map(song => {
+        const row = document.createElement('li');
+        row.textContent = song.artist + ' – ' + song.title;
+        return row;
+      }));
+    }
+    lastPlayed = track;
+    if (!priorSongs.length) $('#prior-list li').textContent = 'First song of this session.';
+  }
   els.title.textContent = track.title; els.artist.textContent = track.artist; els.description.textContent = track.note;
   $('#bpm-badge').textContent = `${track.bpm || 96} BPM`;
   $('#energy-badge').textContent = `E ${Math.round((track.energy ?? .5) * 100)}%`;
   $('#valence-badge').textContent = `V ${Math.round((track.valence ?? .5) * 100)}%`;
-  $('#station-label').textContent = moodLabels[state.mood]; $('#context-mood').textContent = state.mood;
+  $('#context-mood').textContent = state.mood;
   $('#context-energy').textContent = `${state.mood === 'energetic' ? '↗' : '→'} energy`;
   els.like.setAttribute('aria-pressed', String(liked)); els.like.setAttribute('aria-label', `${liked ? 'Unlike' : 'Like'} ${track.title}`); els.like.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.7c0 4.4-8.8 10.1-8.8 10.1S3.2 13.1 3.2 8.7A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.5Z"/></svg>`;
   els.seek.max = track.duration; els.seek.value = Math.min(position, track.duration); els.elapsed.textContent = fmt(position); els.duration.textContent = fmt(track.duration);
@@ -102,6 +116,18 @@ function changeMood(mood) {
 }
 function createNewMix() { state = newMix(state); position = 0; if (playing) startAudio(); render(); notify(`A fresh ${state.mood} mix is ready.`); }
 
+$('#dj-command').addEventListener('submit', event => {
+  event.preventDefault();
+  const input = $('#dj-input');
+  const command = input.value.trim().toLowerCase();
+  if (command === 'new mix') createNewMix();
+  else if (MOODS.includes(command) || command === 'energy') changeMood(command === 'energy' ? 'energetic' : command);
+  else {
+    notify('Try a mood such as chill or focus, or type “new mix”.');
+    return;
+  }
+  input.value = '';
+});
 els.moodButtons.forEach(button => button.addEventListener('click', () => changeMood(button.dataset.mood)));
 els.play.addEventListener('click', () => setPlaying(!playing)); $('#next-button').addEventListener('click', advance);
 $('#replay-button').addEventListener('click', () => { position = 0; if (!playing) setPlaying(true); else { startAudio(); render(); } });
