@@ -23,9 +23,9 @@ class SlowedPolicyTest {
 
     @Test fun slowedIsAlwaysRarerThanAGuestTakeover() {
         val guestRate = 1.0 / 4 / 3
-        assertEquals(guestRate * 0.25, SlowedPolicy.chance(on.copy(frequency = SlowedFrequency.RARELY), 4), 1e-9)
-        assertEquals(guestRate * 0.5, SlowedPolicy.chance(on, null), 1e-9)
-        assertEquals(guestRate * 0.75, SlowedPolicy.chance(on.copy(frequency = SlowedFrequency.OFTEN), 4), 1e-9)
+        assertEquals(guestRate * 0.2, SlowedPolicy.chance(on.copy(frequency = SlowedFrequency.RARELY), 4), 1e-9)
+        assertEquals(guestRate * 0.35, SlowedPolicy.chance(on, null), 1e-9)
+        assertEquals(guestRate * 0.55, SlowedPolicy.chance(on.copy(frequency = SlowedFrequency.OFTEN), 4), 1e-9)
         assertEquals(0.0, SlowedPolicy.chance(on.copy(frequency = SlowedFrequency.OFF), 4), 0.0)
         assertEquals(0.0, SlowedPolicy.chance(SlowedSettings(), 4), 0.0)
     }

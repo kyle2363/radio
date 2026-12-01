@@ -9,7 +9,7 @@ import kotlin.random.Random
  */
 
 enum class SlowedFrequency(val label: String, val factor: Double) {
-    OFF("Off", 0.0), RARELY("Rarely", 0.25), NORMAL("Normal", 0.5), OFTEN("Often", 0.75)
+    OFF("Off", 0.0), RARELY("Rarely", 0.2), NORMAL("Normal", 0.35), OFTEN("Often", 0.55)
 }
 
 /** Radio → Tune → Slowed. Master off by default; needs Talk on. Phone-only, never synced. */
