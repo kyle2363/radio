@@ -40,13 +40,13 @@ class ListeningFeedbackUiTest {
                 fun menu(tag: String) { compose.onNodeWithTag("player-options").performClick(); compose.onNodeWithTag(tag).performClick() }
                 render()
                 compose.waitUntil(5000) { library.journal.state.value.feedbackLoaded && library.journal.state.value.pendingWrites == 0 }
-                compose.onNodeWithTag("favorite-song").performScrollTo().performClick()
+                compose.onNodeWithTag("favorite-song").performClick()
                 compose.waitUntil(5000) { library.journal.state.value.feedback[song.id]?.favorite == true }
-                compose.onNodeWithTag("favorite-song").assertIsSelected().assertTextContains("Liked")
+                compose.onNodeWithTag("favorite-song").assertIsOn().assertContentDescriptionEquals("Liked")
                 compose.waitUntil(5000) { library.journal.state.value.pendingWrites == 0 }
                 menu("dislike-song")
                 compose.waitUntil(5000) { library.journal.state.value.feedback[song.id]?.disliked == true }
-                compose.onNodeWithTag("favorite-song").assertIsNotSelected().assertTextContains("Like")
+                compose.onNodeWithTag("favorite-song").assertIsOff().assertContentDescriptionEquals("Like")
                 compose.onNodeWithTag("player-options").performClick()
                 compose.onNodeWithText("Remove dislike").assertExists()
                 compose.onNodeWithText("Remove dislike").performClick()
@@ -54,7 +54,7 @@ class ListeningFeedbackUiTest {
                 menu("dislike-song")
                 compose.waitUntil(5000) { library.journal.state.value.feedback[song.id]?.disliked == true }
                 scenario.recreate(); render()
-                compose.onNodeWithTag("favorite-song").assertIsNotSelected()
+                compose.onNodeWithTag("favorite-song").assertIsOff()
                 assertEquals(before, playback.state.value)
                 compose.waitForIdle()
                 val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
