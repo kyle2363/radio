@@ -610,7 +610,8 @@ fun RadioApp(repository: LibraryRepository = LibraryRepository.get(LocalContext.
                         tint = if (stationMode || talkNow != null) Color(MoodColors.of(radio.mood).field) else null)
                     // Tuning in → on air, artwork ↔ queue and standard ↔ Radio crossfade instead of snapping.
                     val mode = when { tuningIn -> "tuning"; showQueue -> "queue"; audio.radioActive || talkNow != null -> "radio"; else -> "standard" }
-                    // Station controls are anchored to the bottom, so the artwork takes the height they and the title leave.
+                    // Controls are anchored to the bottom, so the artwork takes the height they and the title leave.
+                    // Both players use this size, so the same phone shows the same artwork in each.
                     val contentHeight = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
                     val stationHero = (contentHeight - 470.dp).coerceIn(200.dp, minOf(maxWidth - 64.dp, 340.dp))
                     AnimatedContent(mode, Modifier.fillMaxSize(), transitionSpec = { fadeIn(Motion.standard()) togetherWith fadeOut(Motion.quick()) }, label = "player-mode") { shown ->
@@ -636,26 +637,30 @@ fun RadioApp(repository: LibraryRepository = LibraryRepository.get(LocalContext.
                                 playback = playback, onAdd = { addQueueSongs = true }, onSave = { playlistSongIds = it }, serverAiIds = connected.serverAiIds,
                                 onRemove = ::removeFromQueue, onClearUpcoming = ::clearUpcoming)
                         } else if (song != null) {
-                            // No scrolling, like the Radio player: the title block and transport are measured first and the
-                            // artwork takes whatever height is left (weighted children are measured last).
-                            Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 24.dp).padding(bottom = 8.dp)) {
-                                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                                    val fits = minOf(maxWidth - 40.dp, maxHeight, 340.dp).coerceAtLeast(0.dp)
-                                    val artSize by animateDpAsState(if (minimal || compact) minOf(160.dp, fits) else fits, Motion.standard(), label = "artwork-size")
-                                    Box(Modifier.sharedPlayer(shared, screenScopes["Now playing"], "art")) { Artwork(artSize) }
-                                }
-                                // Like sits beside the title, as on the Radio player.
-                                Row(verticalAlignment = Alignment.Top) {
-                                    Column(Modifier.weight(1f)) {
-                                        SongTitle(song.title, Modifier.sharedPlayer(shared, screenScopes["Now playing"], "title").fillMaxWidth())
-                                        if (creditedArtists.isNotEmpty()) ArtistCreditLink(song, creditedArtists, ::browseArtist)
-                                        Text(songSubtitle(song, showArtist = creditedArtists.isEmpty()), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                            // Laid out like the Radio player (RadioNowPlaying): the same artwork size, artwork/title/chip at the
+                            // top 14dp apart, the spare height above the transport. Short screens scroll, as Radio does.
+                            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                                val viewport = maxHeight
+                                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
+                                    Column(Modifier.fillMaxWidth().heightIn(min = viewport), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        Spacer(Modifier.height(4.dp))
+                                        val artSize by animateDpAsState(if (minimal || compact) 160.dp else stationHero, Motion.standard(), label = "artwork-size")
+                                        Box(Modifier.align(Alignment.CenterHorizontally).sharedPlayer(shared, screenScopes["Now playing"], "art")) { PlayerArtwork(artSize) }
+                                        // Like sits beside the title, as on the Radio player.
+                                        Row(verticalAlignment = Alignment.Top) {
+                                            Column(Modifier.weight(1f)) {
+                                                SongTitle(song.title, Modifier.sharedPlayer(shared, screenScopes["Now playing"], "title").fillMaxWidth())
+                                                if (creditedArtists.isNotEmpty()) ArtistCreditLink(song, creditedArtists, ::browseArtist)
+                                                Text(songSubtitle(song, showArtist = creditedArtists.isEmpty()), Modifier.fillMaxWidth(), maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            IconToggleButton(liked, { repository.journal.setFavorite(song, !liked) }, enabled = journal.feedbackLoaded && journal.pendingWrites == 0,
+                                                modifier = Modifier.testTag("favorite-song")) { HeartIcon(liked, if (liked) "Liked" else "Like") }
+                                        }
+                                        FeelChip(song, feelsState, onClick = { feelSheet = true })
+                                        Spacer(Modifier.weight(1f))
                                     }
-                                    IconToggleButton(liked, { repository.journal.setFavorite(song, !liked) }, enabled = journal.feedbackLoaded && journal.pendingWrites == 0,
-                                        modifier = Modifier.testTag("favorite-song")) { HeartIcon(liked, if (liked) "Liked" else "Like") }
                                 }
-                                Box(Modifier.padding(top = 12.dp)) { FeelChip(song, feelsState, onClick = { feelSheet = true }) }
                             }
                         }
                         if (shown != "radio") journal.error?.let { failure ->
@@ -901,6 +906,14 @@ fun RadioApp(repository: LibraryRepository = LibraryRepository.get(LocalContext.
             }
         }
     } } }
+}
+
+/** Now Playing's artwork placeholder, drawn like the Radio player's tile: 20dp corners and a fixed 56dp note. */
+@Composable
+private fun PlayerArtwork(size: Dp) {
+    Box(Modifier.size(size).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+        RadioIcon(Symbol.Music, modifier = Modifier.size(56.dp))
+    }
 }
 
 @Composable
