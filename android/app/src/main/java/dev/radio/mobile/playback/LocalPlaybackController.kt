@@ -216,6 +216,7 @@ class LocalPlaybackController(
                 }
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) retryRefusedFocus()
                 if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
                     // Stop at end of song with a trailing clip: the clip ended, so it was heard. Drop it and rest on the next song.
                     if (talkCurrent()) { talkCompleted = true; talkHeardMs = maxOf(talkHeardMs, player.duration.coerceAtLeast(0)); scope.launch { dropTalk(skipToNext = true) } }
@@ -332,6 +333,7 @@ class LocalPlaybackController(
             positionMs = player.currentPosition.coerceAtLeast(0),
             durationMs = duration,
             isPlaying = player.isPlaying, playWhenReady = player.playWhenReady && player.playbackState != Player.STATE_ENDED,
+            silenced = silenced(),
             buffering = player.playbackState == Player.STATE_BUFFERING, ended = player.playbackState == Player.STATE_ENDED,
             seekable = (player.isCurrentMediaItemSeekable || player.playbackState == Player.STATE_IDLE) && duration != null && duration > 0 && error == null && canReadCurrent(),
             canNext = !accessLost && next != C.INDEX_UNSET && queue.any { it.available && it.id != id },
@@ -549,7 +551,7 @@ class LocalPlaybackController(
         if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) { pause(); return }
         resume()
     }
-    override fun play() { if (closed || (player.playWhenReady && player.playbackState != Player.STATE_ENDED)) return; resume() }
+    override fun play() { if (closed || (player.playWhenReady && player.playbackState != Player.STATE_ENDED && !silenced())) return; resume() }
     /** Checkpoint 11: what Play does with nothing queued (the service resumes the bookmark or starts Radio). */
     internal var onEmptyPlay: () -> Unit = {}
     private fun resume() {
@@ -561,7 +563,29 @@ class LocalPlaybackController(
         if (player.playbackState == Player.STATE_ENDED) { beginAttempt(player.currentMediaItem!!.mediaId); player.seekTo(0) }
         error = null
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        if (externalTrigger != null) { remotePlayAt = android.os.SystemClock.elapsedRealtime(); focusRetries = 0 }
+        // Silenced by another app, Play is already "on" as far as the player knows; ask for the sound back.
+        if (RemoteControlPolicy.mustReclaimFocus(player.playWhenReady, silenced())) player.pause()
         player.play(); publish(checkpoint = true)
+    }
+    private fun silenced() = player.playWhenReady &&
+        player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+    /** When the last Play from the widget, tile or headphones was sent; -1 before any. */
+    private var remotePlayAt = -1L
+    private var focusRetries = 0
+    /** A remote Play the system refused focus for (the service wasn't a foreground service yet): try again shortly. */
+    private fun retryRefusedFocus() {
+        val since = if (remotePlayAt < 0) -1L else android.os.SystemClock.elapsedRealtime() - remotePlayAt
+        if (!RemoteControlPolicy.retryRefusedFocus(focusLoss = true, sinceRemotePlayMs = since, retries = focusRetries)) return
+        focusRetries++
+        val revision = queueRevision
+        mainHandler.postDelayed({
+            // Any command since (pause, skip, a new queue) wins over the retry.
+            if (closed || queueRevision != revision || player.playWhenReady) return@postDelayed
+            android.util.Log.i("RadioPlayback", "Audio focus was refused for a remote Play; retrying ($focusRetries)")
+            remotePlayAt = android.os.SystemClock.elapsedRealtime()
+            player.play(); publish(checkpoint = true)
+        }, RemoteControlPolicy.RETRY_DELAY_MS)
     }
     private fun talkItem(clip: TalkClip) = MediaItem.Builder().setMediaId(clip.mediaId).setUri(Uri.fromFile(clip.file))
         .setMediaMetadata(MediaMetadata.Builder().setTitle(clip.info.title).setArtist(clip.info.artist).setAlbumTitle("Talk")

@@ -46,6 +46,8 @@ data class PlaybackState(
     val talk: TalkNow? = null,
     /** Slowed Radio (checkpoint 14): the effect on the item playing now; null for speech items and normal songs. */
     val slowed: SlowedPreset? = null,
+    /** Another app holds audio focus for a moment: still meant to play, but nothing is heard. */
+    val silenced: Boolean = false,
 ) {
     /** The song to treat as current for bookmarks and stations: during talk, the song the clip introduces. */
     val songCurrentId: String? get() = if (talk?.current == true) talk.nextId else currentId

@@ -24,9 +24,10 @@ internal object PlaybackArtwork {
         // larger down to that before it leaves the app. Drawing smaller makes it blurry there.
         val size = (320 * context.resources.displayMetrics.density).toInt().coerceIn(512, 1024)
         val embedded = CacheBitmapLoader(DataSourceBitmapLoader.Builder(context).setMaximumOutputDimension(size).build())
-        // Music falls back to a smaller version of the widget's note (see player_session_artwork).
+        // Music and talk fall back to smaller versions of the player's note and microphone (see player_session_artwork
+        // and player_session_talk_artwork), so both sit at the same size in the notification background.
         fun fallback(talk: Boolean) = checkNotNull(
-            ContextCompat.getDrawable(context, if (talk) R.drawable.player_talk_artwork else R.drawable.player_session_artwork),
+            ContextCompat.getDrawable(context, if (talk) R.drawable.player_session_talk_artwork else R.drawable.player_session_artwork),
         ).toBitmap(size, size)
         val musicArtwork by lazy { fallback(false) }
         val talkArtwork by lazy { fallback(true) }

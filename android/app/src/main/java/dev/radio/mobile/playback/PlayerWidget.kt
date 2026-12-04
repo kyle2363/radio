@@ -25,7 +25,10 @@ data class WidgetState(val title: String? = null, val subtitle: String? = null, 
 
 /**
  * Home-screen player: the current song with Previous, Play/Pause and Next. Tapping the song opens the player.
- * The buttons talk to the playback service through its media session, the same way the lock screen does.
+ *
+ * Play starts the playback service directly as a foreground service, the way a headphone Play does: that wakes a
+ * frozen app, keeps the service alive while it restores the saved queue, and lets it take audio focus. Pause, Next and
+ * Previous only matter while the service is running, so they talk to its media session like the lock screen does.
  */
 class PlayerWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -35,23 +38,44 @@ class PlayerWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
         if (action !in COMMANDS) { super.onReceive(context, intent); return }
-        // A widget tap lets the app start playback from the background for a short while; finish well inside it.
+        // Widgets drawn before this version still send Toggle until their next redraw.
+        val command = if (action == ACTION_TOGGLE) RemoteControlPolicy.toggleAction(last(context).playing) else action!!
+        if (command == ACTION_PLAY) { play(context); return }
         val pending = goAsync()
-        send(context, action!!, widget = true) { pending.finish() }
+        send(context, command, widget = true) { pending.finish() }
     }
 
     companion object {
         private const val TAG = "PlayerWidget"
         private const val PREFS = "player_widget"
         const val HINT_WIDGET = "dev.radio.mobile.widget.CONTROLLER"
-        const val ACTION_TOGGLE = "dev.radio.mobile.widget.TOGGLE"
+        /** Sent to [RadioPlaybackService] itself (see [play]). */
+        const val ACTION_PLAY = "dev.radio.mobile.widget.PLAY"
+        const val ACTION_PAUSE = "dev.radio.mobile.widget.PAUSE"
         const val ACTION_NEXT = "dev.radio.mobile.widget.NEXT"
         const val ACTION_PREVIOUS = "dev.radio.mobile.widget.PREVIOUS"
-        private val COMMANDS = setOf(ACTION_TOGGLE, ACTION_NEXT, ACTION_PREVIOUS)
+        /** Older widgets' single button; read as whatever the widget showed. */
+        private const val ACTION_TOGGLE = "dev.radio.mobile.widget.TOGGLE"
+        private val COMMANDS = setOf(ACTION_TOGGLE, ACTION_PAUSE, ACTION_NEXT, ACTION_PREVIOUS)
+
+        private fun playIntent(context: Context) = Intent(context, RadioPlaybackService::class.java).setAction(ACTION_PLAY)
+
+        /**
+         * Play from the widget or the Quick Settings tile: starts the playback service as a foreground service. If
+         * Android refuses that from here, falls back to the media session (which only works while the service runs).
+         */
+        fun play(context: Context) {
+            try { ContextCompat.startForegroundService(context, playIntent(context)) }
+            catch (refused: IllegalStateException) {
+                Log.w(TAG, "Couldn't start playback directly; trying the media session", refused)
+                send(context, ACTION_PLAY, widget = true)
+            }
+        }
 
         /**
          * Sends one transport command through the media session, the same way the lock screen does. Used by the
-         * widget and the Quick Settings tile. Retries while the service is still restoring before its session exists.
+         * widget and the Quick Settings tile. A command that can't reach a running session is dropped rather than
+         * retried: a retry would only land later, all at once, when something else finally starts the service.
          */
         fun send(context: Context, action: String, widget: Boolean = false, onDone: () -> Unit = {}) {
             val finished = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -60,25 +84,20 @@ class PlayerWidget : AppWidgetProvider() {
             val main = Handler(Looper.getMainLooper())
             val timeout = Runnable { done() }
             main.postDelayed(timeout, 9_000)
-            fun connect(attempt: Int) {
-                val future = MediaController.Builder(app, SessionToken(app, ComponentName(app, RadioPlaybackService::class.java)))
-                    .setConnectionHints(Bundle().apply { putBoolean(HINT_WIDGET, widget) }).buildAsync()
-                future.addListener({
-                    val controller = try { future.get() } catch (error: Exception) { null }
-                    if (controller == null) {
-                        if (attempt < 8) main.postDelayed({ connect(attempt + 1) }, 600) else { Log.w(TAG, "Couldn't reach playback"); main.removeCallbacks(timeout); done() }
-                        return@addListener
-                    }
-                    when (action) {
-                        ACTION_TOGGLE -> if (controller.playWhenReady) controller.pause() else controller.play()
-                        ACTION_NEXT -> controller.seekToNext()
-                        ACTION_PREVIOUS -> controller.seekToPrevious()
-                    }
-                    // Give the command a moment to reach the session before letting go.
-                    main.postDelayed({ controller.release(); main.removeCallbacks(timeout); done() }, 400)
-                }, ContextCompat.getMainExecutor(app))
-            }
-            connect(0)
+            val future = MediaController.Builder(app, SessionToken(app, ComponentName(app, RadioPlaybackService::class.java)))
+                .setConnectionHints(Bundle().apply { putBoolean(HINT_WIDGET, widget) }).buildAsync()
+            future.addListener({
+                val controller = try { future.get() } catch (error: Exception) { null }
+                if (controller == null) { Log.w(TAG, "Playback isn't running; dropped $action"); main.removeCallbacks(timeout); done(); return@addListener }
+                when (action) {
+                    ACTION_PLAY -> controller.play()
+                    ACTION_PAUSE -> controller.pause()
+                    ACTION_NEXT -> controller.seekToNext()
+                    ACTION_PREVIOUS -> controller.seekToPrevious()
+                }
+                // Give the command a moment to reach the session before letting go.
+                main.postDelayed({ controller.release(); main.removeCallbacks(timeout); done() }, 400)
+            }, ContextCompat.getMainExecutor(app))
         }
 
         /** The last song and play state, for the Quick Settings tile. */
@@ -152,10 +171,13 @@ class PlayerWidget : AppWidgetProvider() {
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_NOW_PLAYING)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             setOnClickPendingIntent(R.id.widget_open, open)
-            listOf(R.id.widget_toggle to ACTION_TOGGLE, R.id.widget_next to ACTION_NEXT, R.id.widget_previous to ACTION_PREVIOUS).forEachIndexed { index, (view, action) ->
-                setOnClickPendingIntent(view, PendingIntent.getBroadcast(context, index + 1,
-                    Intent(context, PlayerWidget::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            }
+            val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            fun broadcast(code: Int, action: String) = PendingIntent.getBroadcast(context, code, Intent(context, PlayerWidget::class.java).setAction(action), flags)
+            setOnClickPendingIntent(R.id.widget_toggle,
+                if (RemoteControlPolicy.toggleAction(state.playing) == ACTION_PLAY) PendingIntent.getForegroundService(context, 4, playIntent(context), flags)
+                else broadcast(1, ACTION_PAUSE))
+            setOnClickPendingIntent(R.id.widget_next, broadcast(2, ACTION_NEXT))
+            setOnClickPendingIntent(R.id.widget_previous, broadcast(3, ACTION_PREVIOUS))
         }
     }
 }

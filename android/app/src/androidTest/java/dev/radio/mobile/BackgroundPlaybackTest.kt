@@ -170,6 +170,42 @@ class BackgroundPlaybackTest {
         assertEquals(2, starts())
     }
 
+    @Test fun widgetPlayTakesTheSoundBackFromAMomentaryInterruption() {
+        await("Start wasn't journaled") { starts() == 1 }
+        val audio = context.getSystemService(AudioManager::class.java)
+        // Instagram's videos take focus like this: we stay "playing" but go silent.
+        val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+            .setOnAudioFocusChangeListener { }.build()
+        try {
+            main { assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(focus)) }
+            await("Interruption didn't silence playback") { playback.state.value.silenced && !playback.state.value.isPlaying }
+            await("Widget kept showing Pause while silent") { !PlayerWidget.last(context).playing }
+            main { PlayerWidget.play(context) }
+            await("Widget Play didn't take the sound back") { playback.state.value.isPlaying && !playback.state.value.silenced }
+            await("Widget didn't go back to Pause") { PlayerWidget.last(context).playing }
+        } finally { main { audio.abandonAudioFocusRequest(focus) } }
+        assertEquals("Resuming isn't a new start", 1, starts())
+    }
+    @Test fun widgetPlayStartsAStoppedServiceWithoutTheApp() {
+        await("Start wasn't journaled") { starts() == 1 }
+        main { playback.pause() }
+        await("Pause wasn't applied") { !playback.state.value.playWhenReady }
+        runBlocking { library.playbackSnapshots.load() }
+        // Nothing holds the service any more: no app, no binding. This is where the widget used to give up.
+        main { playback.close() }
+        scenario!!.close(); scenario = null
+        context.stopService(Intent(context, RadioPlaybackService::class.java))
+        instrumentation.waitForIdleSync()
+        Thread.sleep(500)
+        main { PlayerWidget.play(context) }
+        val until = android.os.SystemClock.elapsedRealtime() + 10000
+        while (starts() < 2 && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(50)
+        assertEquals("Widget Play didn't resume the saved song on its own", 2, starts())
+        await("Media foreground notification missing") { notifications.any { it.notification.flags and Notification.FLAG_FOREGROUND_SERVICE != 0 } }
+        main { playback = ServicePlaybackController(context) }
+        await("Widget Play didn't keep playing") { playback.state.value.isPlaying && playback.state.value.currentId == songs.first().id }
+    }
     @Test fun notificationShuffleButtonTogglesTheSameQueueWithoutRestarting() {
         lateinit var future: ListenableFuture<MediaController>
         main { future = MediaController.Builder(context, SessionToken(context, ComponentName(context, RadioPlaybackService::class.java))).buildAsync() }

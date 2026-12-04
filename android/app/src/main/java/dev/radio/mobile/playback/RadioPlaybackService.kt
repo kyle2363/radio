@@ -316,9 +316,11 @@ class RadioPlaybackService : MediaSessionService() {
         // The home-screen widget follows the song and play state; it starts after restoration so it never flashes empty.
         scope.launch {
             clientController.state.map { state ->
+                // Silenced by another app counts as not playing, so the button offers Play and a tap takes the sound back.
+                val playing = RemoteControlPolicy.audible(state.playWhenReady, state.ended, state.silenced)
                 // A talk clip shows wherever a song title would (widget and QS tile included).
-                state.talk?.takeIf { it.current }?.let { WidgetState(it.info.title, it.info.artist, state.playWhenReady && !state.ended, talk = true) }
-                    ?: state.current?.let { WidgetState(it.title, it.artist.ifBlank { state.source.ifBlank { "Local music" } }, state.playWhenReady && !state.ended) } ?: WidgetState()
+                state.talk?.takeIf { it.current }?.let { WidgetState(it.info.title, it.info.artist, playing, talk = true) }
+                    ?: state.current?.let { WidgetState(it.title, it.artist.ifBlank { state.source.ifBlank { "Local music" } }, playing) } ?: WidgetState()
             }.distinctUntilChanged().collect { widget = it; PlayerWidget.update(this@RadioPlaybackService, it) }
         }
         scope.launch {
@@ -353,19 +355,31 @@ class RadioPlaybackService : MediaSessionService() {
      * the app never takes this path, so it never starts music by itself.
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Play from the home-screen widget or Quick Settings tile, started as a foreground service (see PlayerWidget.play).
+        if (intent?.action == PlayerWidget.ACTION_PLAY) {
+            pendingOrigin = PlayTrigger.WIDGET
+            if (session == null) pendingMediaPlay = true else playFromMediaButton()
+            super.onStartCommand(intent, flags, startId)
+            return START_NOT_STICKY
+        }
         if (session == null && intent?.action == Intent.ACTION_MEDIA_BUTTON) {
+            pendingOrigin = PlayTrigger.MEDIA_BUTTON
             pendingMediaPlay = true
             return START_NOT_STICKY
         }
         return super.onStartCommand(intent, flags, startId)
     }
 
+    /** Who pressed the Play that [onStartCommand] is holding or playing: the widget/tile or a headset. */
+    private var pendingOrigin = PlayTrigger.MEDIA_BUTTON
+
     private fun playFromMediaButton() {
         pendingMediaPlay = false
-        engine.commandOrigin = PlayTrigger.MEDIA_BUTTON
-        clientController.play()
+        engine.commandOrigin = pendingOrigin
+        // Through the session player, so a refused audio focus is retried (see LocalPlaybackController).
+        engine.sessionPlayer.play()
         // If nothing could play (no library, no songs), don't leave a started service waiting to become foreground.
-        scope.launch { delay(8_000); if (!clientController.state.value.playWhenReady) stopSelf() }
+        scope.launch { delay(8_000); if (!clientController.state.value.playWhenReady && foregroundServiceType == 0) stopSelf() }
     }
 
     private fun likeButton(liked: Boolean) = CommandButton.Builder(if (liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)

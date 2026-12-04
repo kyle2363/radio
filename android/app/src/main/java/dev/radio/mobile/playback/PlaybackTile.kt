@@ -18,7 +18,8 @@ class PlaybackTile : TileService() {
         val playing = PlayerWidget.last(this).playing
         // Show the expected state at once; the service's next update confirms it.
         qsTile?.let { it.state = if (playing) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE; it.updateTile() }
-        PlayerWidget.send(this, PlayerWidget.ACTION_TOGGLE)
+        if (RemoteControlPolicy.toggleAction(playing) == PlayerWidget.ACTION_PLAY) PlayerWidget.play(this)
+        else PlayerWidget.send(this, PlayerWidget.ACTION_PAUSE)
     }
 
     private fun render() {

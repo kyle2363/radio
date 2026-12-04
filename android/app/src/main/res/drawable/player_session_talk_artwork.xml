@@ -1,0 +1,18 @@
+<!-- Media-session artwork for talk clips. Like player_session_artwork, the same bitmap fills the small lock-screen
+     circle and the enlarged, dimmed notification background, so the microphone is kept small to match the note. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="192dp" android:height="192dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:pathData="M0,0 H48 V48 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="34" android:centerY="11"
+                android:gradientRadius="48" android:startColor="#FF4277C3" android:endColor="#FF182D53" />
+        </aapt:attr>
+    </path>
+    <!-- The player's microphone (player_talk_artwork) at the same scale as the session note. -->
+    <group android:scaleX="0.55" android:scaleY="0.55" android:pivotX="24" android:pivotY="24">
+        <path android:pathData="M20,15 a4,4 0,0 1,8 0 V24 a4,4 0,0 1,-8 0 Z M16,23 V24 a8,8 0,0 0,16 0 V23 M24,32 V37 M20,37 H28"
+            android:strokeColor="#FFF5F9FF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>
